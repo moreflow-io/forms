@@ -477,7 +477,7 @@ describe('getPublicForm', () => {
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     // The render carries the page's visitor key (form experiments, docs/website-analytics.md §7.3) when a window exists.
     const rendered = new URL(url);
-    expect(`${rendered.origin}${rendered.pathname}`).toBe('https://api.example.test/v1/forms/form-1');
+    expect(`${rendered.origin}${rendered.pathname}`).toBe('https://api.example.test/forms/form-1');
     expect(init.method).toBe('GET');
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer mfo_token');
   });

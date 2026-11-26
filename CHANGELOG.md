@@ -4,6 +4,14 @@ All notable changes to `@moreflow/forms` are documented in this file.
 
 ## Unreleased
 
+## 0.10.1
+
+- The required privacy checkbox (`forms_privacy_consent_label`) shows the counsel-approved acknowledgement "I acknowledge that {companyName} processes my details to handle my request or booking (see privacy policy)." (German: "Ich habe zur Kenntnis genommen, …") instead of the former agreement wording, matching the hosted form (moreflow-2xe2o.5.11). It records no consent; the marketing consent text is unchanged.
+
+- The helpers call unversioned API paths (`/forms/{formId}`, `/forms/{formId}/submissions`, `/forms/{formId}/phone-verification`, `/security/operation-challenge`) instead of `/v1/...` (moreflow-o5t0ga.33). The server serves both until the `/v1` prefix is retired; embeds pinned to an older version stop working then, so update before.
+
+- Fix: the script-tag bundle includes the `@moreflow/tracking` fix that keeps acquisition values stored by an earlier version (a record without a capture time, or one kept in `sessionStorage` before 0.3.0), so a submission after the upgrade still carries the visitor's earlier campaign and ad click ids. The npm module receives the fix through its `@moreflow/tracking` range.
+
 ## 0.10.0
 
 - Submissions send their key only as the `Idempotency-Key` header (no longer also as `idempotencyKey` in the body), as the v1 re-freeze of the moreflow API requires. Embeds pinned to an older version keep working: the API still accepts the body copy for now.

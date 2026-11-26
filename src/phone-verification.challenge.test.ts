@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { checkPhoneVerification, sendPhoneVerification } from './phone-verification';
 
-const policyId = 'PUT /v1/forms/$formId/phone-verification';
+const policyId = 'PUT /forms/$formId/phone-verification';
 let session = 0;
 function setup() {
   const baseUrl = `https://api.moreflow.test/session-${++session}`;
@@ -13,7 +13,7 @@ function setup() {
   const configRequests: string[] = [];
   const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (url.endsWith('/v1/security/operation-challenge')) {
+    if (url.endsWith('/security/operation-challenge')) {
       configRequests.push(url);
       return Response.json({
         enabled: true,
@@ -128,7 +128,7 @@ describe('form phone send challenge', () => {
     const test = setup();
     test.getChallengeToken.mockResolvedValue('rejected');
     test.fetchImpl.mockImplementation(async (input, init) =>
-      String(input).endsWith('/v1/security/operation-challenge')
+      String(input).endsWith('/security/operation-challenge')
         ? Response.json({
             enabled: true,
             siteKey: 'key',

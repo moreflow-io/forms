@@ -35,7 +35,7 @@ export interface PhoneVerificationResult {
 }
 /**
  * Starts phone verification for a form whose phone field requires it
- * (`PUT /v1/forms/{formId}/phone-verification`). The server texts a code to
+ * (`PUT /forms/{formId}/phone-verification`). The server texts a code to
  * the number and returns a challenge id for {@link checkPhoneVerification}.
  *
  * The helper retries only a definitive bot-challenge refusal, once, with fresh
@@ -43,7 +43,7 @@ export interface PhoneVerificationResult {
  */
 export declare function sendPhoneVerification(options: PhoneVerificationRequestOptions): Promise<PhoneVerificationChallenge>;
 /**
- * Checks the code the visitor received (`POST /v1/forms/{formId}/phone-verification`).
+ * Checks the code the visitor received (`POST /forms/{formId}/phone-verification`).
  * Resolves with the verified E.164 number, or throws `MoreflowFormError` — commonly
  * `INVALID_VERIFICATION_CODE` (let the visitor retype), `VERIFICATION_PROOF_EXPIRED`
  * or `VERIFICATION_PROOF_REPLAYED` (start a new challenge with

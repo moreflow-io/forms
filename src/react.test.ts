@@ -38,7 +38,7 @@ describe('useMoreflowForm', () => {
     expect(result.current.state).toMatchObject({ language: 'de', companyName: 'MPU West' });
     // In a browser the page view's random visitor key rides along for form experiments.
     expect(fetchImpl).toHaveBeenCalledWith(
-      expect.stringMatching(/^\/v1\/forms\/form-1\?visitorKey=[^&]+$/),
+      expect.stringMatching(/^\/forms\/form-1\?visitorKey=[^&]+$/),
       expect.objectContaining({ method: 'GET' })
     );
 

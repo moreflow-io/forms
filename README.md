@@ -15,7 +15,7 @@ npm install @moreflow/forms
 ```
 
 The other public SDKs, the agent plugins, and the HTTP API are listed in the
-[moreflow SDK overview](https://api.moreflow.io/v1/operations/docs/guide#sdks).
+[moreflow SDK overview](https://docs.moreflow.io/#sdks).
 
 ## Setup
 
@@ -40,7 +40,7 @@ The other public SDKs, the agent plugins, and the HTTP API are listed in the
 For HTML, WordPress, Webflow, Wix, and other pages without a JavaScript bundler, load the browser build before the script that uses it:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@moreflow/forms@0.10.0/dist/browser.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@moreflow/forms@0.10.1/dist/browser.js"></script>
 <script>
   const forms = window.MoreflowForms;
 
@@ -690,7 +690,7 @@ Option `value`s come from `component.options[].value`. Leave a field out (or
 
 ## Loading the form definition
 
-`getPublicForm` loads the published form (`GET /v1/forms/{formId}`) and returns one normalized `PublicFormDefinition`. It reads the clean v1 resource (`id`, `name`, `accountId`, `version`) and still accepts the legacy production shape (`record.data.config.current_version`, snake_case `field_matching`) as a fallback. You never probe `required` vs `isRequired` or either response shape yourself — the helper resolves all of that:
+`getPublicForm` loads the published form (`GET /forms/{formId}`) and returns one normalized `PublicFormDefinition`. It reads the clean v1 resource (`id`, `name`, `accountId`, `version`) and still accepts the legacy production shape (`record.data.config.current_version`, snake_case `field_matching`) as a fallback. You never probe `required` vs `isRequired` or either response shape yourself — the helper resolves all of that:
 
 ```ts
 import { getPublicForm, partitionFormPages, resolveFormMessage } from '@moreflow/forms';
@@ -919,7 +919,7 @@ If storage is unavailable or throws — including a caller-provided `StorageLike
 
 Payload fingerprints use SHA-256 when `crypto.subtle` is available and a deterministic djb2 fallback on insecure HTTP pages. Idempotency keys still require `crypto.getRandomValues`, which browsers provide on those pages.
 
-The helper posts to `{baseUrl}/v1/forms/{formId}/submissions` and sends both the `Idempotency-Key` header and JSON `idempotencyKey` field. `baseUrl` defaults to `https://api.moreflow.io`, which a browser on an allowed domain calls without a token (see [Setup](#setup)); pass `baseUrl: ''` to post to your page's own origin only behind an optional same-origin proxy (see [Script-tag platforms](#script-tag-platforms) for what a proxy costs). Server-side code that submits on its own behalf can pass `token` to send `Authorization: Bearer <token>` on every attempt, including a replay of a stored idempotent body; never pass a token from browser code. You can also pass `headers` for additional request headers; the helper always supplies the JSON content type and idempotency key. See the [API idempotency guide](https://api.moreflow.io/v1/operations/docs/guide#idempotency) for the server contract and recovery table.
+The helper posts to `{baseUrl}/forms/{formId}/submissions` and sends both the `Idempotency-Key` header and JSON `idempotencyKey` field. `baseUrl` defaults to `https://api.moreflow.io`, which a browser on an allowed domain calls without a token (see [Setup](#setup)); pass `baseUrl: ''` to post to your page's own origin only behind an optional same-origin proxy (see [Script-tag platforms](#script-tag-platforms) for what a proxy costs). Server-side code that submits on its own behalf can pass `token` to send `Authorization: Bearer <token>` on every attempt, including a replay of a stored idempotent body; never pass a token from browser code. You can also pass `headers` for additional request headers; the helper always supplies the JSON content type and idempotency key. See the [API idempotency guide](https://docs.moreflow.io/#idempotency) for the server contract and recovery table.
 
 ## Error messages
 
@@ -1034,7 +1034,7 @@ if (phoneVerificationRequired(definition)) {
 }
 ```
 
-The helpers call the public `PUT`/`POST /v1/forms/{formId}/phone-verification` endpoints. Sending an SMS (`PUT`) follows the independently gated `form_phone_verification` bot policy; checking the issued OTP (`POST`) remains exempt. The helpers make no extra request while operation enforcement is off. After the first challenge refusal, the page remembers enforcement and the browser solves a fresh API-hosted frame before each send, including one retry after expired or rejected proof. Ambiguous SMS/provider/network failures are never replayed automatically.
+The helpers call the public `PUT`/`POST /forms/{formId}/phone-verification` endpoints. Sending an SMS (`PUT`) follows the independently gated `form_phone_verification` bot policy; checking the issued OTP (`POST`) remains exempt. The helpers make no extra request while operation enforcement is off. After the first challenge refusal, the page remembers enforcement and the browser solves a fresh API-hosted frame before each send, including one retry after expired or rejected proof. Ambiguous SMS/provider/network failures are never replayed automatically.
 
 This phone-send proof is independent of the form's account-managed `public_form` submission widget: its off/flag/require behavior, token and hostname configuration stay unchanged. Customer pages must allow the Moreflow API origin in CSP `frame-src`. The frame runs on the owned API hostname, so customer hostnames do not enter the global operation allowlist. `challengeBaseUrl` overrides the frame origin for a configured API deployment; `challengeTitle` supplies an accessible iframe title. `createFormsClient`, `createFormSession` and `sendPhoneVerification` accept these options. For a headless/custom host, supply `getChallengeToken: async ({ operationId, action, signal }) => freshToken`; the action comes from runtime discovery and every invocation must produce a new token. Never return the submission widget's cached token.
 

@@ -85,7 +85,7 @@ async function phoneVerificationRequest(
   const headers = new Headers(options.headers);
   headers.set('Content-Type', 'application/json');
   if (options.token) headers.set('Authorization', `Bearer ${options.token}`);
-  const url = `${resolveBaseUrl({ baseUrl: options.baseUrl })}/v1/forms/${encodeURIComponent(options.formId)}/phone-verification`;
+  const url = `${resolveBaseUrl({ baseUrl: options.baseUrl })}/forms/${encodeURIComponent(options.formId)}/phone-verification`;
 
   const send = async (challengeToken?: string) => {
     const attemptHeaders = new Headers(headers);
@@ -135,7 +135,7 @@ async function phoneVerificationRequest(
         retryable: true
       })
   });
-  return challenge.run('PUT /v1/forms/$formId/phone-verification', {
+  return challenge.run('PUT /forms/$formId/phone-verification', {
     signal: options.signal,
     send
   });
@@ -143,7 +143,7 @@ async function phoneVerificationRequest(
 
 /**
  * Starts phone verification for a form whose phone field requires it
- * (`PUT /v1/forms/{formId}/phone-verification`). The server texts a code to
+ * (`PUT /forms/{formId}/phone-verification`). The server texts a code to
  * the number and returns a challenge id for {@link checkPhoneVerification}.
  *
  * The helper retries only a definitive bot-challenge refusal, once, with fresh
@@ -177,7 +177,7 @@ export async function sendPhoneVerification(
 }
 
 /**
- * Checks the code the visitor received (`POST /v1/forms/{formId}/phone-verification`).
+ * Checks the code the visitor received (`POST /forms/{formId}/phone-verification`).
  * Resolves with the verified E.164 number, or throws `MoreflowFormError` — commonly
  * `INVALID_VERIFICATION_CODE` (let the visitor retype), `VERIFICATION_PROOF_EXPIRED`
  * or `VERIFICATION_PROOF_REPLAYED` (start a new challenge with

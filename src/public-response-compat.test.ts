@@ -5,7 +5,7 @@ import { createMemoryStorage } from './index';
 import { createFormSession } from './session';
 
 /**
- * The public API answers GET /v1/forms/{formId} with every output key present
+ * The public API answers GET /forms/{formId} with every output key present
  * (null when absent, [] for an absent list). Embeds pinned to an earlier
  * release read the omitted-key shape; the null-filled response must behave
  * identically. The fixture is one real forms.public.get output before and
@@ -45,8 +45,8 @@ async function runSession(response: unknown) {
   const requests: unknown[] = [];
   const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input).split('?')[0] ?? '';
-    if ((init?.method ?? 'GET') === 'GET' && url.endsWith(`/v1/forms/${FORM_ID}`)) return json(response);
-    if (init?.method === 'POST' && url.endsWith(`/v1/forms/${FORM_ID}/submissions`)) {
+    if ((init?.method ?? 'GET') === 'GET' && url.endsWith(`/forms/${FORM_ID}`)) return json(response);
+    if (init?.method === 'POST' && url.endsWith(`/forms/${FORM_ID}/submissions`)) {
       requests.push(JSON.parse(String(init.body)));
       return json({ id: 'submission-1' });
     }

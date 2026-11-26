@@ -49,7 +49,7 @@ describe('form message resolution', () => {
     expect(
       resolveFormMessage('forms.privacy.consentLabel', { params: { companyName: 'ACME GmbH' } })
     ).toBe(
-      'Ich bin damit einverstanden, dass die ACME GmbH meine persönlichen Daten zur Verwaltung und zur Bereitstellung der von mir angeforderten Dienstleistungen speichert.'
+      'Ich habe zur Kenntnis genommen, dass ACME GmbH meine Angaben zur Bearbeitung meiner Anfrage bzw. Buchung verarbeitet (siehe Datenschutzerklärung).'
     );
     expect(
       resolveFormMessage('forms.privacy.consentLabel', {
@@ -57,7 +57,7 @@ describe('form message resolution', () => {
         params: { companyName: 'ACME GmbH' }
       })
     ).toBe(
-      'I agree that ACME GmbH may store my personal data for managing and providing the services I have requested.'
+      'I acknowledge that ACME GmbH processes my details to handle my request or booking (see privacy policy).'
     );
   });
 

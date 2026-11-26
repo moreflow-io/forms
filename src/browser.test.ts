@@ -101,11 +101,11 @@ describe('@moreflow/forms browser build', () => {
     const { forms } = loadBrowserForms();
     const proofs: Array<string | null> = [];
     const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).endsWith('/v1/security/operation-challenge')) {
+      if (String(input).endsWith('/security/operation-challenge')) {
         return Response.json({
           enabled: true,
           actions: {
-            'PUT /v1/forms/$formId/phone-verification': 'form_phone_verification'
+            'PUT /forms/$formId/phone-verification': 'form_phone_verification'
           }
         });
       }
@@ -125,7 +125,7 @@ describe('@moreflow/forms browser build', () => {
       baseUrl: 'https://api.moreflow.test',
       fetchImpl,
       getChallengeToken: async (input: { operationId: string; action: string }) => {
-        expect(input.operationId).toBe('PUT /v1/forms/$formId/phone-verification');
+        expect(input.operationId).toBe('PUT /forms/$formId/phone-verification');
         expect(input.action).toBe('form_phone_verification');
         return `browser-proof-${++nonce}`;
       }

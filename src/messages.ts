@@ -48,7 +48,7 @@ const catalogDe: Record<string, string> = {
   forms_defaults_video_label: 'Video',
   forms_privacy_and: 'und',
   forms_privacy_consent_label:
-    'Ich bin damit einverstanden, dass die {companyName} meine persönlichen Daten zur Verwaltung und zur Bereitstellung der von mir angeforderten Dienstleistungen speichert.',
+    'Ich habe zur Kenntnis genommen, dass {companyName} meine Angaben zur Bearbeitung meiner Anfrage bzw. Buchung verarbeitet (siehe Datenschutzerklärung).',
   forms_privacy_i_agree: 'Ich stimme zu.',
   forms_privacy_i_have_read_and_agree: 'Ich habe die',
   forms_privacy_imprint: 'Impressum',
@@ -126,7 +126,7 @@ const catalogEn: Record<string, string> = {
   forms_defaults_video_label: 'Video',
   forms_privacy_and: 'and',
   forms_privacy_consent_label:
-    'I agree that {companyName} may store my personal data for managing and providing the services I have requested.',
+    'I acknowledge that {companyName} processes my details to handle my request or booking (see privacy policy).',
   forms_privacy_i_agree: 'I agree.',
   forms_privacy_i_have_read_and_agree: 'I have read the',
   forms_privacy_imprint: 'Imprint',

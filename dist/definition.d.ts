@@ -214,7 +214,7 @@ export interface GetPublicFormOptions {
 }
 /**
  * Loads the published definition of a public form
- * (`GET /v1/forms/{formId}`) and returns it as one canonical
+ * (`GET /forms/{formId}`) and returns it as one canonical
  * {@link PublicFormDefinition}, so embeds never have to probe response shapes.
  * Failures throw {@link MoreflowFormError} with the server's navigational code
  * (`FORM_NOT_FOUND`, `FORM_RETIRED`, `FORM_UNPUBLISHED`, ...).

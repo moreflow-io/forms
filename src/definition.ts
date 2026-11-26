@@ -483,7 +483,7 @@ export interface GetPublicFormOptions {
 
 /**
  * Loads the published definition of a public form
- * (`GET /v1/forms/{formId}`) and returns it as one canonical
+ * (`GET /forms/{formId}`) and returns it as one canonical
  * {@link PublicFormDefinition}, so embeds never have to probe response shapes.
  * Failures throw {@link MoreflowFormError} with the server's navigational code
  * (`FORM_NOT_FOUND`, `FORM_RETIRED`, `FORM_UNPUBLISHED`, ...).
@@ -499,7 +499,7 @@ export async function getPublicForm(options: GetPublicFormOptions): Promise<Publ
   if (options.token) headers.set('Authorization', `Bearer ${options.token}`);
   const visitorKey = options.visitorKey ?? pageVisitorKey();
   const query = visitorKey ? `?${new URLSearchParams({ visitorKey }).toString()}` : '';
-  const url = `${resolveBaseUrl({ baseUrl: options.baseUrl })}/v1/forms/${encodeURIComponent(options.formId)}${query}`;
+  const url = `${resolveBaseUrl({ baseUrl: options.baseUrl })}/forms/${encodeURIComponent(options.formId)}${query}`;
 
   let response: Response;
   try {

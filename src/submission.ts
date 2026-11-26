@@ -320,7 +320,7 @@ export async function submitWithRetry<T = unknown>(
     JSON.stringify({ ...inputWithoutTracking, tracking })
   );
   const body = attempt.requestBody ?? JSON.stringify({ ...inputWithoutTracking, tracking });
-  const url = `${resolveBaseUrl({ baseUrl: options.baseUrl })}/v1/forms/${encodeURIComponent(options.formId)}/submissions`;
+  const url = `${resolveBaseUrl({ baseUrl: options.baseUrl })}/forms/${encodeURIComponent(options.formId)}/submissions`;
   headers.set('Idempotency-Key', attempt.key);
 
   for (let retry = 0; retry < maxAttempts; retry += 1) {

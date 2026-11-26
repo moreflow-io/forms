@@ -171,7 +171,7 @@ describe('createFormSession', () => {
 
   it('submits locale, honeypot, field matching and an explicit decline for untouched optional boxes', async () => {
     const { calls, fetchImpl } = api({
-      'POST /v1/forms/form-1/submissions': () => json({ id: 'submission-1' })
+      'POST /forms/form-1/submissions': () => json({ id: 'submission-1' })
     });
     const form = session(definitionWith(), {
       fetchImpl,
@@ -211,7 +211,7 @@ describe('createFormSession', () => {
 
   it('drops the marketing box without a company name and follows a thank-you redirect URL', async () => {
     const { calls, fetchImpl } = api({
-      'POST /v1/forms/form-1/submissions': () => json({ id: 'submission-1' })
+      'POST /forms/form-1/submissions': () => json({ id: 'submission-1' })
     });
     const definition = definitionWith({ companyName: undefined });
     definition.settings.thankYouPageUrl = 'https://mpu-west.test/danke';
@@ -260,7 +260,7 @@ describe('createFormSession', () => {
 
   it('waits for a Turnstile token in require mode and resets it after ANTI_SPAM_INVALID', async () => {
     const { calls, fetchImpl } = api({
-      'POST /v1/forms/form-1/submissions': () =>
+      'POST /forms/form-1/submissions': () =>
         json({ error: { code: 'ANTI_SPAM_INVALID', message: 'Turnstile rejected the token.' } }, 400)
     });
     const form = session(
@@ -292,7 +292,7 @@ describe('createFormSession', () => {
 
   it('maps a server VALIDATION_ERROR onto the named fields', async () => {
     const { fetchImpl } = api({
-      'POST /v1/forms/form-1/submissions': () =>
+      'POST /forms/form-1/submissions': () =>
         json(
           {
             error: {
@@ -318,7 +318,7 @@ describe('createFormSession', () => {
 
   it('marks a server-named consent box CONSENT_REQUIRED and other named fields REQUIRED', async () => {
     const { fetchImpl } = api({
-      'POST /v1/forms/form-1/submissions': () =>
+      'POST /forms/form-1/submissions': () =>
         json(
           {
             error: {
@@ -347,14 +347,14 @@ describe('createFormSession', () => {
   it('runs phone verification before submitting and submits the verified number', async () => {
     let checks = 0;
     const { calls, fetchImpl } = api({
-      'PUT /v1/forms/form-1/phone-verification': () => json({ challengeId: 'challenge-1' }),
-      'POST /v1/forms/form-1/phone-verification': () => {
+      'PUT /forms/form-1/phone-verification': () => json({ challengeId: 'challenge-1' }),
+      'POST /forms/form-1/phone-verification': () => {
         checks += 1;
         return checks === 1
           ? json({ error: { code: 'INVALID_VERIFICATION_CODE', message: 'Wrong code.' } }, 400)
           : json({ verified: true });
       },
-      'POST /v1/forms/form-1/submissions': () => json({ id: 'submission-1' })
+      'POST /forms/form-1/submissions': () => json({ id: 'submission-1' })
     });
     const form = session(
       definitionWith({}, [
@@ -384,10 +384,10 @@ describe('createFormSession', () => {
       phoneVerification: { status: 'verified', phoneNumber: '+491701234567' }
     });
     expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
-      'PUT /v1/forms/form-1/phone-verification',
-      'POST /v1/forms/form-1/phone-verification',
-      'POST /v1/forms/form-1/phone-verification',
-      'POST /v1/forms/form-1/submissions'
+      'PUT /forms/form-1/phone-verification',
+      'POST /forms/form-1/phone-verification',
+      'POST /forms/form-1/phone-verification',
+      'POST /forms/form-1/submissions'
     ]);
     expect(calls[2]?.body).toMatchObject({ challengeId: 'challenge-1', code: '123456' });
     expect(calls[3]?.body.data).toMatchObject({ phone: '+491701234567' });
@@ -395,7 +395,7 @@ describe('createFormSession', () => {
 
   it('returns to the phone step on changeNumber and reports a failed first send as a form error', async () => {
     const { fetchImpl } = api({
-      'PUT /v1/forms/form-1/phone-verification': () =>
+      'PUT /forms/form-1/phone-verification': () =>
         json({ error: { code: 'RATE_LIMIT', message: 'Slow down.' } }, 429)
     });
     const form = session(
@@ -418,7 +418,7 @@ describe('createFormSession', () => {
 
   it('reset returns to a fresh first step', async () => {
     const { fetchImpl } = api({
-      'POST /v1/forms/form-1/submissions': () => json({ id: 'submission-1' })
+      'POST /forms/form-1/submissions': () => json({ id: 'submission-1' })
     });
     const form = session(definitionWith(), { fetchImpl, initialValues: { topic: 'MPU' } });
     await form.next();

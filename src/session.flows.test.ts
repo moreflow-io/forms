@@ -88,8 +88,8 @@ describe('form session phone verification', () => {
 
   it('verifies outside a submit without submitting, and resets when the verified number changes', async () => {
     const { calls, fetchImpl } = api({
-      'PUT /v1/forms/form-1/phone-verification': sendOk,
-      'POST /v1/forms/form-1/phone-verification': verifyOk
+      'PUT /forms/form-1/phone-verification': sendOk,
+      'POST /forms/form-1/phone-verification': verifyOk
     });
     const form = session(definitionWith(), { fetchImpl });
     form.setValue('phone', '0170 1234567');
@@ -110,7 +110,7 @@ describe('form session phone verification', () => {
   it('keeps the code panel open when a resend fails', async () => {
     let sends = 0;
     const { fetchImpl } = api({
-      'PUT /v1/forms/form-1/phone-verification': () => {
+      'PUT /forms/form-1/phone-verification': () => {
         sends += 1;
         return sends === 1 ? sendOk() : json({ error: { code: 'RATE_LIMIT', message: 'Slow down.' } }, 429);
       }
@@ -124,7 +124,7 @@ describe('form session phone verification', () => {
   });
 
   it('goes back from verifying to editing the number', async () => {
-    const { fetchImpl } = api({ 'PUT /v1/forms/form-1/phone-verification': sendOk });
+    const { fetchImpl } = api({ 'PUT /forms/form-1/phone-verification': sendOk });
     const form = session(definitionWith(), { fetchImpl });
     form.setValue('topic', 'MPU');
     form.setValue('phone', '0170 1234567');
@@ -146,7 +146,7 @@ describe('form session submission edges', () => {
   const contact = [{ id: 'email', type: 'email', required: true }];
 
   it('drops a non-http thank-you redirect', async () => {
-    const { fetchImpl } = api({ 'POST /v1/forms/form-1/submissions': () => json({ id: 'submission-1' }) });
+    const { fetchImpl } = api({ 'POST /forms/form-1/submissions': () => json({ id: 'submission-1' }) });
     const form = session(definitionWith({}, contact, { thankYouPageUrl: 'javascript:alert(1)' }), { fetchImpl });
     form.setValue('topic', 'MPU');
     form.setValue('email', 'erika@example.test');
@@ -156,7 +156,7 @@ describe('form session submission edges', () => {
   });
 
   it('drops a malformed thank-you redirect', async () => {
-    const { fetchImpl } = api({ 'POST /v1/forms/form-1/submissions': () => json({ id: 'submission-1' }) });
+    const { fetchImpl } = api({ 'POST /forms/form-1/submissions': () => json({ id: 'submission-1' }) });
     const form = session(definitionWith({}, contact, { thankYouPageUrl: 'http://[broken' }), { fetchImpl });
     form.setValue('topic', 'MPU');
     form.setValue('email', 'erika@example.test');
@@ -167,7 +167,7 @@ describe('form session submission edges', () => {
 
   it('ignores server-named fields the form does not have', async () => {
     const { fetchImpl } = api({
-      'POST /v1/forms/form-1/submissions': () =>
+      'POST /forms/form-1/submissions': () =>
         json({ error: { code: 'VALIDATION_ERROR', message: 'Missing.', details: { missingFieldIds: ['ghost'] } } }, 400)
     });
     const form = session(definitionWith({}, contact), { fetchImpl });

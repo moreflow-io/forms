@@ -1,5 +1,5 @@
 {
-  "$comment": "GET /v1/forms/{formId}: one forms.public.get output before (omitted) and after (projected) the public output projection, moreflow-o5t0ga.5. backend/api/routes/forms/public/[formId]/public-output-projection.test.ts proves projected is the real projection of omitted.",
+  "$comment": "GET /forms/{formId}: one forms.public.get output before (omitted) and after (projected) the public output projection, moreflow-o5t0ga.5. backend/api/routes/forms/public/[formId]/public-output-projection.test.ts proves projected is the real projection of omitted.",
   "omitted": {
     "id": "80000000-0000-4000-8000-000000000001",
     "accountId": "3f8b2c1d-6a4e-4b9f-9d2e-7c5a1b8e4f60",

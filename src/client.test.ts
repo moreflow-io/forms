@@ -45,8 +45,8 @@ describe('createFormsClient', () => {
     await client.checkPhoneVerification({ formId: 'form-1', phoneNumber: '+491701234567', challengeId: 'challenge', code: '123456' });
     // A definition read carries the page's experiment visitor key (moreflow-bfdek).
     expect(calls.map((call) => call.url)).toEqual([
-      expect.stringMatching(/^\/v1\/forms\/form-1\?visitorKey=[\w-]+$/), '/v1/forms/form-1/submissions', '/v1/forms/form-2/submissions',
-      '/v1/forms/form-1/phone-verification', '/v1/forms/form-1/phone-verification'
+      expect.stringMatching(/^\/forms\/form-1\?visitorKey=[\w-]+$/), '/forms/form-1/submissions', '/forms/form-2/submissions',
+      '/forms/form-1/phone-verification', '/forms/form-1/phone-verification'
     ]);
     session.dispose();
   });
@@ -58,7 +58,7 @@ describe('createFormsClient', () => {
     await client.getPublicForm({ formId: 'form-1', baseUrl: 'https://override.test/', fetchImpl: overrideFetch });
     expect(defaultFetch).not.toHaveBeenCalled();
     expect(overrideFetch).toHaveBeenCalledWith(
-      expect.stringMatching(/^https:\/\/override\.test\/v1\/forms\/form-1\?visitorKey=[\w-]+$/),
+      expect.stringMatching(/^https:\/\/override\.test\/forms\/form-1\?visitorKey=[\w-]+$/),
       expect.anything()
     );
   });

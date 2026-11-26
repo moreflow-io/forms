@@ -44,10 +44,10 @@ describe('hosted form experiments on the embed', () => {
     const urls: string[] = [];
     vi.stubGlobal('window', undefined);
     await getPublicForm({ formId: 'form-server', baseUrl: '', fetchImpl: renderFetch(urls, undefined) });
-    expect(urls[0]).toBe('/v1/forms/form-server');
+    expect(urls[0]).toBe('/forms/form-server');
     stubWindow({});
     await getPublicForm({ formId: 'form-explicit', baseUrl: '', visitorKey: 'analytics-visitor-1', fetchImpl: renderFetch(urls, undefined) });
-    expect(urls[1]).toBe('/v1/forms/form-explicit?visitorKey=analytics-visitor-1');
+    expect(urls[1]).toBe('/forms/form-explicit?visitorKey=analytics-visitor-1');
   });
 
   it('records one exposure per render through the tracker, and exposes the assignment on the definition', async () => {
