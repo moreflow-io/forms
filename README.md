@@ -40,7 +40,7 @@ The other public SDKs, the agent plugins, and the HTTP API are listed in the
 For HTML, WordPress, Webflow, Wix, and other pages without a JavaScript bundler, load the browser build before the script that uses it:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@moreflow/forms@0.10.1/dist/browser.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@moreflow/forms@0.11.0/dist/browser.js"></script>
 <script>
   const forms = window.MoreflowForms;
 
@@ -127,9 +127,15 @@ code is only presentation.
   `status`, `phoneNumber`, `code` and `error`; `session.phoneVerification` has
   `sendCode()`, `setCode(code)`, `verify(code?)` (which continues the submission),
   `resend()` and `changeNumber()`.
-- **Spam protection**: render a hidden input named `state.honeypot.name` and report
-  it with `setHoneypot(value)`; call `session.turnstile.mount(container)` when
-  `state.turnstile.enabled` (or report your own widget with `turnstile.setToken`).
+- **Spam protection**: render an input named `state.honeypot.name` inside
+  `<div hidden inert aria-hidden="true">` and report it with `setHoneypot(value)`;
+  call `session.turnstile.mount(container)` while `state.turnstile.enabled` (or
+  report your own widget with `turnstile.setToken`). When the server asks a
+  suspicious submission to prove it is human, `state.turnstile.challenge` turns
+  `true`, `state.turnstile.enabled` turns `true` with the site key the server sent,
+  and `submit()` stays pending until the visitor solved the check and the session
+  resubmitted. Without a mounted container the session shows the check in its own
+  overlay after 1.5 s.
 - **Result**: after `status: 'submitted'`, `state.result` holds the server's
   submission, the `thankYou` page and a validated `redirectUrl` from the form's
   thank-you page setting. Navigate there yourself.
@@ -186,14 +192,14 @@ export function LeadForm({ formId }: { formId: string }) {
   return (
     <form noValidate onSubmit={(event) => { event.preventDefault(); void session.next(); }}>
       <progress max={1} value={state.progress} />
-      <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px' }}>
+      <div hidden inert aria-hidden="true">
         <input name={state.honeypot.name} tabIndex={-1} autoComplete="off" value={state.honeypot.value}
           onChange={(event) => session.setHoneypot(event.target.value)} />
       </div>
       {state.step?.components.map((component) => (
         <Field key={component.id} component={component} state={state} session={session} />
       ))}
-      {state.isLastStep && state.turnstile.enabled && <Turnstile session={session} />}
+      {state.turnstile.enabled && <Turnstile session={session} />}
       {state.error && <p role="alert">{state.error.message}</p>}
       {!state.isFirstStep && <button type="button" onClick={() => session.back()}>Zurück</button>}
       <button type="submit" disabled={state.status === 'submitting'}>
@@ -360,14 +366,18 @@ in moreflow.
     form.append(renderField(component));
   }
 
-  // Honeypot: a text input people never see. Bots fill it; a filled value rejects the submission.
+  // Honeypot: a text input people never see, inside a hidden and inert box so autofill skips it.
+  // Bots fill it; a filled value makes the server ask for a Turnstile check or quarantine the entry.
+  const honeypotBox = document.createElement('div');
+  honeypotBox.hidden = true;
+  honeypotBox.inert = true;
+  honeypotBox.setAttribute('aria-hidden', 'true');
   const honeypot = document.createElement('input');
   honeypot.name = definition.honeypotField;
   honeypot.tabIndex = -1;
   honeypot.autocomplete = 'off';
-  honeypot.setAttribute('aria-hidden', 'true');
-  honeypot.style.cssText = 'position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden';
-  form.append(honeypot);
+  honeypotBox.append(honeypot);
+  form.append(honeypotBox);
 
   // Turnstile, only when the form asks for it and Moreflow has a site key.
   let turnstileToken = '';
@@ -646,14 +656,9 @@ export function MoreflowForm({ definition }: { definition: PublicFormDefinition 
           onChange={(value) => setValues((current) => ({ ...current, [component.id]: value }))}
         />
       ))}
-      <input
-        ref={honeypot}
-        name={definition.honeypotField}
-        tabIndex={-1}
-        autoComplete="off"
-        aria-hidden="true"
-        style={{ position: 'absolute', left: -10000, width: 1, height: 1, overflow: 'hidden' }}
-      />
+      <div hidden inert aria-hidden="true">
+        <input ref={honeypot} name={definition.honeypotField} tabIndex={-1} autoComplete="off" />
+      </div>
       <div ref={turnstileBox} />
       {status === 'error' ? <p role="alert">{error}</p> : null}
       <button type="submit" disabled={status === 'sending'}>
@@ -720,18 +725,23 @@ Image blocks (`type: 'image'`, on thank-you pages under `props`) carry a stable 
 Every public form has two independent spam checks.
 
 **Honeypot.** `definition.honeypotField` (default `website`) names a text input
-that people never see and bots tend to fill. Render it off-screen (not
-`type="hidden"` and not `display: none`, which bots skip), with `tabIndex={-1}`,
-`autocomplete="off"`, and `aria-hidden="true"`, and send its value as
-`input.spam.honeypot`. Any non-blank value rejects the submission with
-`SPAM_REJECTED`; show the visitor a neutral error.
+that people never see and bots tend to fill. Render it inside
+`<div hidden inert aria-hidden="true">` with `tabIndex={-1}` and
+`autocomplete="off"`, and send its value as `input.spam.honeypot`. Do not place
+it off-screen: browser and Android autofill fill focusable inputs named
+`website` and would make real visitors look like bots. A filled honeypot is
+never rejected outright. In `challenge` mode the server answers
+`ANTI_SPAM_CHALLENGE_REQUIRED` (when the request sent `spam.challengeSupported:
+true`) so the visitor can solve one Turnstile check; otherwise the entry is
+stored as suspected spam for review.
 
 **Turnstile mode.** `definition.spamProtection.turnstile.mode` is the form's
 Cloudflare Turnstile policy:
 
 | `mode` | Without a valid token | Use in your embed |
 | --- | --- | --- |
-| `off` | Accepted. | Do not mount Turnstile. |
+| `challenge` (default) | Accepted while the honeypot is empty. A filled honeypot gets `ANTI_SPAM_CHALLENGE_REQUIRED` with `details.siteKey` if the request declared `spam.challengeSupported: true`, else it is stored as suspected spam. | Send `challengeSupported: true`, then on that error mount Turnstile with `details.siteKey` and resubmit with the token. `createFormSession` does this for you. |
+| `off` | Accepted; a filled honeypot is stored as suspected spam. | Do not mount Turnstile. |
 | `flag` | Accepted, but stored as suspected spam: the entry skips the CRM and automations until someone reviews it. | Mount Turnstile so real visitors are not flagged. |
 | `require` | Rejected with `ANTI_SPAM_REQUIRED` (no token) or `ANTI_SPAM_INVALID` (bad or reused token). | Mount Turnstile and block submit until `onToken` fired. |
 
@@ -980,7 +990,7 @@ try {
 | `VALIDATION_ERROR` | load, submit | An input failed the server's checks (for example a missing form id). | Fix the field named in `details`; run the validation helpers before submitting. |
 | `ANTI_SPAM_REQUIRED` | submit | The form requires a Turnstile token and none was sent. | Mount Turnstile and send `spam.turnstileToken`. |
 | `ANTI_SPAM_INVALID` | submit | Turnstile rejected the token (expired, replayed, or wrong site). | Call `turnstile.reset()` and submit again with the new token. |
-| `SPAM_REJECTED` | submit | The honeypot field was filled. | Keep the honeypot field hidden and empty. |
+| `ANTI_SPAM_CHALLENGE_REQUIRED` | submit | The submission looks like spam (for example a filled honeypot) and the request declared `spam.challengeSupported`. | Mount Turnstile with `details.siteKey` and submit again with `spam.turnstileToken`; `createFormSession` does this itself. |
 | `IDEMPOTENCY_CONFLICT` | submit | The idempotency key was already used for a different payload. | Let `submitWithRetry` manage keys; don't reuse `formEntryId` or a custom key for changed data. |
 | `RATE_LIMIT` | load, submit | Too many requests from this visitor or for this form. | `submitWithRetry` waits for `Retry-After` and retries; show a "try again later" message if it still fails. |
 

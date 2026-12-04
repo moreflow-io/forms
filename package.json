@@ -1,6 +1,6 @@
 {
   "name": "@moreflow/forms",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "description": "Headless public-form helpers, a form session store, an optional React hook and browser Turnstile mount.",
   "license": "MIT",
   "repository": {

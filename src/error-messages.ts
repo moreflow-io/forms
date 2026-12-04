@@ -96,15 +96,15 @@ const errorCopy: Readonly<Record<string, ErrorCopy>> = {
     deFormal: 'Das Formular konnte nicht übermittelt werden. Bitte prüfen Sie Ihre Angaben.',
     en: 'The form could not be submitted. Please check your entries.'
   },
-  SPAM_REJECTED: {
-    de: 'Deine Anfrage wurde als Spam erkannt.',
-    deFormal: 'Ihre Anfrage wurde als Spam erkannt.',
-    en: 'Your request was flagged as spam.'
-  },
   ANTI_SPAM_REQUIRED: {
     de: 'Bitte warte, bis der Spamschutz geladen ist, und sende das Formular erneut.',
     deFormal: 'Bitte warten Sie, bis der Spamschutz geladen ist, und senden Sie das Formular erneut.',
     en: 'Please wait for the spam protection to load and submit again.'
+  },
+  ANTI_SPAM_CHALLENGE_REQUIRED: {
+    de: 'Bitte bestätige kurz, dass du ein Mensch bist, und sende das Formular erneut.',
+    deFormal: 'Bitte bestätigen Sie kurz, dass Sie ein Mensch sind, und senden Sie das Formular erneut.',
+    en: 'Please confirm that you are human and submit again.'
   },
   ANTI_SPAM_INVALID: {
     de: 'Der Spamschutz konnte deine Anfrage nicht bestätigen. Bitte versuche es erneut.',

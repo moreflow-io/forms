@@ -245,3 +245,153 @@ describe('form session Turnstile', () => {
     });
   });
 });
+
+describe('form session spam challenge', () => {
+  const challengeMode = { spamProtection: { turnstile: { siteKey: '', mode: 'challenge' } } };
+  const contact = [{ id: 'email', type: 'email' }];
+  const challengeRequired = () =>
+    json({ error: { code: 'ANTI_SPAM_CHALLENGE_REQUIRED', message: 'Solve the check.', details: { siteKey: 'challenge-key' } } }, 400);
+
+  function submissionApi(responses: Array<() => Response>) {
+    const bodies: Array<Record<string, unknown>> = [];
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      const next = responses.shift();
+      if (!next) throw new Error('Unexpected submission');
+      return next();
+    });
+    return { bodies, fetchImpl };
+  }
+
+  async function filledForm(fetchImpl: typeof fetch) {
+    const form = session(definitionWith(challengeMode, contact), { fetchImpl });
+    form.setValue('topic', 'MPU');
+    form.setValue('email', 'ada@example.test');
+    form.setHoneypot('https://autofill.example');
+    return form;
+  }
+
+  it('shows no widget up front and declares challenge support on every submit', async () => {
+    const { bodies, fetchImpl } = submissionApi([() => json({ id: 'entry-1' })]);
+    const form = await filledForm(fetchImpl);
+    expect(form.getSnapshot().turnstile).toMatchObject({ enabled: false, mode: 'challenge', challenge: false });
+
+    expect(await form.submit()).toBe(true);
+    expect(bodies[0]?.spam).toEqual({ honeypot: 'https://autofill.example', challengeSupported: true });
+  });
+
+  it('runs the challenge in the page container and resubmits with the token', async () => {
+    let callbacks: TurnstileMountOptions | undefined;
+    turnstile.mount.mockImplementation(async (_container: HTMLElement, mountOptions: TurnstileMountOptions) => {
+      callbacks = mountOptions;
+      return { reset: vi.fn(), destroy: vi.fn() };
+    });
+    const { bodies, fetchImpl } = submissionApi([challengeRequired, () => json({ id: 'entry-1' })]);
+    const form = await filledForm(fetchImpl);
+
+    const submitted = form.submit();
+    await vi.waitFor(() => expect(form.getSnapshot().turnstile.challenge).toBe(true));
+    expect(form.getSnapshot()).toMatchObject({
+      status: 'submitting',
+      turnstile: { enabled: true, siteKey: 'challenge-key', token: null, status: 'loading', challenge: true }
+    });
+
+    const container = document.createElement('div');
+    await form.turnstile.mount(container);
+    expect(turnstile.mount).toHaveBeenCalledWith(container, expect.objectContaining({ siteKey: 'challenge-key' }));
+    callbacks?.onToken?.('human-token');
+
+    expect(await submitted).toBe(true);
+    expect(bodies[1]?.spam).toEqual({
+      honeypot: 'https://autofill.example',
+      turnstileToken: 'human-token',
+      challengeSupported: true
+    });
+    expect(form.getSnapshot()).toMatchObject({ status: 'submitted', turnstile: { enabled: false, challenge: false } });
+  });
+
+  it('shows its own overlay when the page mounts no container', async () => {
+    vi.useFakeTimers();
+    try {
+      let callbacks: TurnstileMountOptions | undefined;
+      let mountedInto: HTMLElement | undefined;
+      turnstile.mount.mockImplementation(async (container: HTMLElement, mountOptions: TurnstileMountOptions) => {
+        mountedInto = container;
+        callbacks = mountOptions;
+        return { reset: vi.fn(), destroy: vi.fn() };
+      });
+      const { fetchImpl } = submissionApi([challengeRequired, () => json({ id: 'entry-1' })]);
+      const form = await filledForm(fetchImpl);
+
+      const submitted = form.submit();
+      await vi.waitFor(() => expect(form.getSnapshot().turnstile.challenge).toBe(true));
+      expect(document.querySelector('[data-moreflow-turnstile-challenge]')).toBeNull();
+      await vi.advanceTimersByTimeAsync(1500);
+
+      const overlay = document.querySelector('[data-moreflow-turnstile-challenge]');
+      expect(overlay?.getAttribute('role')).toBe('dialog');
+      expect(overlay?.contains(mountedInto ?? null)).toBe(true);
+      callbacks?.onToken?.('human-token');
+
+      expect(await submitted).toBe(true);
+      expect(document.querySelector('[data-moreflow-turnstile-challenge]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('resubmits without challenge support when the widget fails, so the lead is kept for review', async () => {
+    let callbacks: TurnstileMountOptions | undefined;
+    turnstile.mount.mockImplementation(async (_container: HTMLElement, mountOptions: TurnstileMountOptions) => {
+      callbacks = mountOptions;
+      return { reset: vi.fn(), destroy: vi.fn() };
+    });
+    const { bodies, fetchImpl } = submissionApi([challengeRequired, () => json({ id: 'entry-1', status: 'spam' })]);
+    const form = await filledForm(fetchImpl);
+
+    const submitted = form.submit();
+    await vi.waitFor(() => expect(form.getSnapshot().turnstile.challenge).toBe(true));
+    await form.turnstile.mount(document.createElement('div'));
+    callbacks?.onError?.();
+
+    expect(await submitted).toBe(true);
+    expect(bodies[1]?.spam).toEqual({ honeypot: 'https://autofill.example' });
+    expect(form.getSnapshot()).toMatchObject({ status: 'submitted', turnstile: { challenge: false } });
+  });
+
+  it('asks for a fresh check when Turnstile rejects the challenge token', async () => {
+    const widget = { reset: vi.fn(), destroy: vi.fn() };
+    let callbacks: TurnstileMountOptions | undefined;
+    turnstile.mount.mockImplementation(async (_container: HTMLElement, mountOptions: TurnstileMountOptions) => {
+      callbacks = mountOptions;
+      return widget;
+    });
+    const invalid = () => json({ error: { code: 'ANTI_SPAM_INVALID', message: 'Rejected.' } }, 400);
+    const { bodies, fetchImpl } = submissionApi([challengeRequired, invalid, () => json({ id: 'entry-1' })]);
+    const form = await filledForm(fetchImpl);
+
+    const submitted = form.submit();
+    await vi.waitFor(() => expect(form.getSnapshot().turnstile.challenge).toBe(true));
+    await form.turnstile.mount(document.createElement('div'));
+    callbacks?.onToken?.('stale-token');
+    await vi.waitFor(() => expect(widget.reset).toHaveBeenCalledOnce());
+    expect(form.getSnapshot()).toMatchObject({ status: 'submitting', turnstile: { challenge: true, token: null } });
+
+    callbacks?.onToken?.('fresh-token');
+    expect(await submitted).toBe(true);
+    expect(bodies[2]?.spam).toMatchObject({ turnstileToken: 'fresh-token' });
+  });
+
+  it('settles a pending challenge as not submitted on reset', async () => {
+    turnstile.mount.mockResolvedValue({ reset: vi.fn(), destroy: vi.fn() });
+    const { fetchImpl } = submissionApi([challengeRequired]);
+    const form = await filledForm(fetchImpl);
+
+    const submitted = form.submit();
+    await vi.waitFor(() => expect(form.getSnapshot().turnstile.challenge).toBe(true));
+    form.reset();
+
+    expect(await submitted).toBe(false);
+    expect(form.getSnapshot()).toMatchObject({ status: 'editing', turnstile: { enabled: false, challenge: false } });
+  });
+});

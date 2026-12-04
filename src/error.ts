@@ -45,10 +45,13 @@ export type FormErrorCode =
   | 'VALIDATION_ERROR'
   /** The request body is not a JSON object with a `data` object. */
   | 'INVALID_SUBMISSION'
-  /** The honeypot field was filled. */
-  | 'SPAM_REJECTED'
   /** Turnstile is enforced and no token was sent. */
   | 'ANTI_SPAM_REQUIRED'
+  /**
+   * The server suspects spam and asks for one Turnstile check; `details.siteKey` names the widget.
+   * `createFormSession` solves it and resubmits by itself.
+   */
+  | 'ANTI_SPAM_CHALLENGE_REQUIRED'
   /** Turnstile rejected the token; reset the widget and let the visitor retry. */
   | 'ANTI_SPAM_INVALID'
   /** The idempotency key was reused with a different payload. */

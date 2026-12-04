@@ -26,7 +26,7 @@ const everyCode: Record<FormErrorCode, true> = {
   FORM_UNPUBLISHED: true,
   ORIGIN_NOT_ALLOWED: true,
   INVALID_SUBMISSION: true,
-  SPAM_REJECTED: true,
+  ANTI_SPAM_CHALLENGE_REQUIRED: true,
   ANTI_SPAM_REQUIRED: true,
   ANTI_SPAM_INVALID: true,
   IDEMPOTENCY_CONFLICT: true,

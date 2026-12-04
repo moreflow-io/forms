@@ -89,13 +89,23 @@ export interface FormSessionPhoneVerification {
 }
 
 export interface FormSessionTurnstile {
-  /** True when the form expects a Turnstile token (a site key and mode `flag` or `require`). */
+  /**
+   * True while a Turnstile widget should be shown: up front for a site key with mode `flag` or
+   * `require`, and during a spam challenge (`challenge`). Render the widget container while it is true.
+   */
   enabled: boolean;
-  /** With `require`, `submit` waits for a token; with `flag` it submits without one. */
+  /** With `require`, `submit` waits for a token; with `flag` it submits without one; `challenge` shows a widget only on suspicion. */
   mode: PublicFormTurnstileProtection['mode'];
+  /** The site key to render; during a challenge, the one the server sent with `ANTI_SPAM_CHALLENGE_REQUIRED`. */
   siteKey: string;
   token: string | null;
   status: 'disabled' | 'loading' | 'ready' | 'error';
+  /**
+   * True while the server asked the visitor to prove they are human before it accepts the submission.
+   * `status` stays `submitting`; once the widget issues a token the session resubmits by itself. If no
+   * container is mounted within 1.5 s, the session shows the widget in its own overlay.
+   */
+  challenge: boolean;
 }
 
 export interface FormSessionResult {
@@ -132,7 +142,10 @@ export interface FormSessionSnapshot {
   error: FormSessionError | null;
   /** Null unless the form requires SMS verification of a phone field. */
   phoneVerification: FormSessionPhoneVerification | null;
-  /** Render an off-screen, `tabIndex={-1}` text input with this name and report its value with `setHoneypot`. */
+  /**
+   * Render a text input with this name inside `<div hidden inert aria-hidden="true">` and report its value
+   * with `setHoneypot`. Not off-screen: Android autofill fills focusable inputs named `website`.
+   */
   honeypot: { name: string; value: string };
   turnstile: FormSessionTurnstile;
   result: FormSessionResult | null;

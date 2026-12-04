@@ -195,7 +195,7 @@ describe('createFormSession', () => {
       },
       fieldMatching: [{ formFieldId: 'email', clientField: 'email' }],
       locale: 'de',
-      spam: { honeypot: '' },
+      spam: { honeypot: '', challengeSupported: true },
       tracking: { utm_source: 'google' }
     });
     expect(form.getSnapshot()).toMatchObject({
@@ -279,7 +279,7 @@ describe('createFormSession', () => {
 
     form.turnstile.setToken('token-1');
     expect(await form.submit()).toBe(false);
-    expect(calls[0]?.body.spam).toEqual({ honeypot: '', turnstileToken: 'token-1' });
+    expect(calls[0]?.body.spam).toEqual({ honeypot: '', turnstileToken: 'token-1', challengeSupported: true });
     expect(form.getSnapshot()).toMatchObject({
       status: 'editing',
       turnstile: { token: null, status: 'loading' },

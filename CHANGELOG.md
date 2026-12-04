@@ -4,11 +4,18 @@ All notable changes to `@moreflow/forms` are documented in this file.
 
 ## Unreleased
 
+## 0.11.0
+
+- **Breaking — requires the next minor release:** spam protection asks a suspicious visitor to prove they are human instead of rejecting them. The `SPAM_REJECTED` error code is gone: the server no longer rejects a filled honeypot. In the new default mode `challenge` (added to `spamProtection.turnstile.mode`), a submission with a filled honeypot gets `ANTI_SPAM_CHALLENGE_REQUIRED` with `details.siteKey`, the visitor solves one Turnstile check, and the submission is sent again with the token. Requests that do not declare `spam.challengeSupported: true` are stored as suspected spam for review instead, so no lead is lost.
+- `createFormSession` and `useMoreflowForm` send `spam.challengeSupported: true` and run the challenge themselves: `state.turnstile.challenge` turns `true`, `state.turnstile.enabled` turns `true` with the server's site key, and `submit()` resolves once the resubmission finished. If the page mounts no container within 1.5 s, the session shows the check in its own overlay. If the widget fails, the session resubmits without challenge support so the entry is kept for review.
+- `session.turnstile.mount` renders the current site key (the challenge's, during a challenge) instead of the one from the definition.
+- Migration: render the honeypot inside `<div hidden inert aria-hidden="true">` instead of off-screen (Android autofill fills focusable inputs named `website`), and render your Turnstile container whenever `state.turnstile.enabled` is `true`, not only on the last step (or rely on the automatic overlay). Remove handling of `SPAM_REJECTED`; handle `ANTI_SPAM_CHALLENGE_REQUIRED` if you call `submitWithRetry` directly.
+
 ## 0.10.1
 
 - The required privacy checkbox (`forms_privacy_consent_label`) shows the counsel-approved acknowledgement "I acknowledge that {companyName} processes my details to handle my request or booking (see privacy policy)." (German: "Ich habe zur Kenntnis genommen, …") instead of the former agreement wording, matching the hosted form (moreflow-2xe2o.5.11). It records no consent; the marketing consent text is unchanged.
 
-- The helpers call unversioned API paths (`/forms/{formId}`, `/forms/{formId}/submissions`, `/forms/{formId}/phone-verification`, `/security/operation-challenge`) instead of `/v1/...` (moreflow-o5t0ga.33). The server serves both until the `/v1` prefix is retired; embeds pinned to an older version stop working then, so update before.
+- The helpers call unversioned API paths (`/forms/{formId}`, `/forms/{formId}/submissions`, `/forms/{formId}/phone-verification`, `/security/operation-challenge`) instead of `/v1/...` (moreflow-o5t0ga.33). The server has retired the `/v1` prefix and answers `410` for it, so this release is required: every older version gets `410` responses until it is updated.
 
 - Fix: the script-tag bundle includes the `@moreflow/tracking` fix that keeps acquisition values stored by an earlier version (a record without a capture time, or one kept in `sessionStorage` before 0.3.0), so a submission after the upgrade still carries the visitor's earlier campaign and ad click ids. The npm module receives the fix through its `@moreflow/tracking` range.
 

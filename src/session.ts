@@ -20,10 +20,12 @@ import type {
   FormSessionIssue,
   FormSessionOptions,
   FormSessionPhoneVerification,
-  FormSessionSnapshot
+  FormSessionSnapshot,
+  FormSessionTurnstile
 } from './session-types';
 import { submitWithRetry } from './submission';
 import { type MountedTurnstile, mountTurnstile } from './turnstile';
+import { createTurnstileChallengeOverlay, type TurnstileChallengeOverlay } from './turnstile-challenge-overlay';
 import {
   type FormValidationCode,
   type FormValidationIssue,
@@ -72,6 +74,32 @@ function redirectUrlFrom(raw: string | undefined): string | undefined {
   }
 }
 
+/** How long a spam challenge waits for the page to mount a widget container before showing its own overlay. */
+const CHALLENGE_CONTAINER_WAIT_MS = 1500;
+
+function challengeSiteKey(error: unknown): string | undefined {
+  if (errorCode(error) !== 'ANTI_SPAM_CHALLENGE_REQUIRED') return undefined;
+  const details = (error as { details?: unknown }).details;
+  const siteKey =
+    details && typeof details === 'object' ? (details as { siteKey?: unknown }).siteKey : undefined;
+  return typeof siteKey === 'string' && siteKey.trim() ? siteKey : undefined;
+}
+
+type SubmitOutcome =
+  | { kind: 'submitted'; response: Awaited<ReturnType<typeof submitWithRetry>> }
+  | { kind: 'failed'; error: unknown }
+  | { kind: 'aborted' };
+
+/** A running spam challenge: the pending `submit()` result and the widget's fallback overlay. */
+type ChallengeRun = {
+  resolve(submitted: boolean): void;
+  timer: ReturnType<typeof setTimeout> | undefined;
+  mounted: boolean;
+  busy: boolean;
+  overlay: TurnstileChallengeOverlay | undefined;
+  unmountOverlay: (() => void) | undefined;
+};
+
 function errorCode(error: unknown): string {
   const code =
     error && typeof error === 'object' ? (error as { code?: unknown }).code : undefined;
@@ -112,7 +140,9 @@ export function createFormSession(
   const verificationComponent: PublicFormComponent | undefined =
     phoneVerificationComponents(definition)[0];
   const turnstileConfig = definition.spamProtection.turnstile;
-  const turnstileEnabled = Boolean(turnstileConfig.siteKey) && turnstileConfig.mode !== 'off';
+  // `flag` and `require` show the widget up front; `challenge` only when the server asks for it.
+  const upfrontTurnstile =
+    Boolean(turnstileConfig.siteKey) && (turnstileConfig.mode === 'flag' || turnstileConfig.mode === 'require');
   const resolve = (value: string | null | undefined) =>
     resolveFormMessage(value, {
       language,
@@ -130,6 +160,7 @@ export function createFormSession(
   let challenge: PhoneVerificationChallenge | undefined;
   let verifiedPhone: string | undefined;
   let mountedTurnstile: MountedTurnstile | undefined;
+  let challengeRun: ChallengeRun | undefined;
   const listeners = new Set<() => void>();
 
   function initialState(): MutableState {
@@ -151,14 +182,19 @@ export function createFormSession(
           }
         : null,
       honeypot: { name: definition.honeypotField, value: '' },
-      turnstile: {
-        enabled: turnstileEnabled,
-        mode: turnstileConfig.mode,
-        siteKey: turnstileConfig.siteKey,
-        token: null,
-        status: turnstileEnabled ? 'loading' : 'disabled'
-      },
+      turnstile: initialTurnstile(),
       result: null
+    };
+  }
+
+  function initialTurnstile(): FormSessionTurnstile {
+    return {
+      enabled: upfrontTurnstile,
+      mode: turnstileConfig.mode,
+      siteKey: turnstileConfig.siteKey,
+      token: null,
+      status: upfrontTurnstile ? 'loading' : 'disabled',
+      challenge: false
     };
   }
 
@@ -251,15 +287,15 @@ export function createFormSession(
   }
 
   function resetTurnstileToken() {
-    if (!turnstileEnabled) return;
+    if (!snapshot.turnstile.enabled) return;
     mountedTurnstile?.reset();
     update({ turnstile: { ...snapshot.turnstile, token: null, status: 'loading' } });
   }
 
-  async function performSubmit(): Promise<boolean> {
+  /** One submission request; `challengeSupported` tells the server this session can show a spam challenge. */
+  async function requestSubmit(challengeSupported: boolean): Promise<SubmitOutcome> {
     // Each request owns its signal: reset() or dispose() aborts this one, never a later request's.
     const signal = controller.signal;
-    update({ status: 'submitting', error: null });
     const token = snapshot.turnstile.token;
     try {
       const response = await submitWithRetry({
@@ -268,7 +304,11 @@ export function createFormSession(
           data: submissionData(),
           fieldMatching: definition.fieldMatching.map((match) => ({ ...match })),
           locale: language,
-          spam: { honeypot: snapshot.honeypot.value, ...(token ? { turnstileToken: token } : {}) },
+          spam: {
+            honeypot: snapshot.honeypot.value,
+            ...(token ? { turnstileToken: token } : {}),
+            ...(challengeSupported ? { challengeSupported: true } : {})
+          },
           ...(options.utmParams ? { utmParams: options.utmParams } : {}),
           ...(options.consent ? { consent: options.consent } : {})
         },
@@ -282,39 +322,180 @@ export function createFormSession(
         maxAttempts: options.maxAttempts,
         signal
       });
-      if (signal.aborted) return false;
+      return signal.aborted ? { kind: 'aborted' } : { kind: 'submitted', response };
+    } catch (error) {
+      return signal.aborted ? { kind: 'aborted' } : { kind: 'failed', error };
+    }
+  }
+
+  function completeSubmission(response: Awaited<ReturnType<typeof submitWithRetry>>) {
+    update({
+      status: 'submitted',
+      result: {
+        submission: response.data,
+        idempotencyKey: response.idempotencyKey,
+        replayed: response.replayed,
+        thankYou,
+        redirectUrl: redirectUrlFrom(definition.settings.thankYouPageUrl)
+      }
+    });
+  }
+
+  function failSubmission(error: unknown) {
+    const code = errorCode(error);
+    if (code === 'ANTI_SPAM_INVALID' || code === 'ANTI_SPAM_REQUIRED') resetTurnstileToken();
+    const missing = missingFieldIdsFromError(error).flatMap((id) => {
+      const component = componentById(id);
+      return component ? [issueFor(component, missingComponentCode(component.type))] : [];
+    });
+    const firstMissing = missing[0];
+    update({
+      status: 'editing',
+      error: sessionError(error),
+      ...(firstMissing
+        ? {
+            issues: { ...snapshot.issues, ...Object.fromEntries(missing.map((issue) => [issue.componentId, issue])) },
+            stepIndex: stepIndexOf(firstMissing.componentId),
+            focusComponentId: firstMissing.componentId
+          }
+        : {})
+    });
+  }
+
+  async function performSubmit(): Promise<boolean> {
+    update({ status: 'submitting', error: null });
+    const outcome = await requestSubmit(true);
+    if (outcome.kind === 'aborted') return false;
+    if (outcome.kind === 'submitted') {
+      completeSubmission(outcome.response);
+      return true;
+    }
+    const siteKey = challengeSiteKey(outcome.error);
+    if (siteKey) return startChallenge(siteKey);
+    failSubmission(outcome.error);
+    return false;
+  }
+
+  /**
+   * Shows one Turnstile check the server asked for and resolves once the
+   * resubmission finished. The page renders the widget while
+   * `turnstile.enabled`; without a container the session shows its own overlay.
+   */
+  function startChallenge(siteKey: string): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      const run: ChallengeRun = { resolve, timer: undefined, mounted: false, busy: false, overlay: undefined, unmountOverlay: undefined };
+      challengeRun = run;
+      run.timer = setTimeout(() => showChallengeOverlay(run), CHALLENGE_CONTAINER_WAIT_MS);
       update({
-        status: 'submitted',
-        result: {
-          submission: response.data,
-          idempotencyKey: response.idempotencyKey,
-          replayed: response.replayed,
-          thankYou,
-          redirectUrl: redirectUrlFrom(definition.settings.thankYouPageUrl)
+        status: 'submitting',
+        turnstile: { enabled: true, mode: turnstileConfig.mode, siteKey, token: null, status: 'loading', challenge: true }
+      });
+    });
+  }
+
+  function showChallengeOverlay(run: ChallengeRun) {
+    run.timer = undefined;
+    if (challengeRun !== run || run.mounted) return;
+    const overlay = createTurnstileChallengeOverlay(language);
+    if (!overlay) {
+      void failChallenge();
+      return;
+    }
+    run.overlay = overlay;
+    void mountWidget(overlay.container).then((unmount) => {
+      if (challengeRun === run && run.overlay === overlay) run.unmountOverlay = unmount;
+      else unmount();
+    });
+  }
+
+  /** Drops the challenge state and its overlay; the pending `submit()` result is the caller's to settle. */
+  function endChallenge(run: ChallengeRun) {
+    if (run.timer) clearTimeout(run.timer);
+    run.unmountOverlay?.();
+    run.overlay?.remove();
+    if (challengeRun === run) challengeRun = undefined;
+    update({ turnstile: initialTurnstile() });
+  }
+
+  /** The challenge token arrived: resubmit with it. */
+  async function continueChallenge() {
+    const run = challengeRun;
+    if (!run || run.busy || !snapshot.turnstile.token) return;
+    run.busy = true;
+    const outcome = await requestSubmit(true);
+    run.busy = false;
+    if (challengeRun !== run || outcome.kind === 'aborted') return;
+    if (outcome.kind === 'failed' && (errorCode(outcome.error) === 'ANTI_SPAM_INVALID' || challengeSiteKey(outcome.error))) {
+      // Turnstile refused the token: let the visitor solve a fresh check.
+      mountedTurnstile?.reset();
+      update({ turnstile: { ...snapshot.turnstile, token: null, status: 'loading' } });
+      return;
+    }
+    endChallenge(run);
+    if (outcome.kind === 'submitted') completeSubmission(outcome.response);
+    else failSubmission(outcome.error);
+    run.resolve(outcome.kind === 'submitted');
+  }
+
+  /**
+   * The widget failed: resubmit once without challenge support, so the server
+   * keeps the lead for spam review instead of the visitor losing it.
+   */
+  async function failChallenge() {
+    const run = challengeRun;
+    if (!run || run.busy) return;
+    run.busy = true;
+    endChallenge(run);
+    const outcome = await requestSubmit(false);
+    if (outcome.kind === 'submitted') completeSubmission(outcome.response);
+    else if (outcome.kind === 'failed') failSubmission(outcome.error);
+    run.resolve(outcome.kind === 'submitted');
+  }
+
+  function cancelChallenge() {
+    const run = challengeRun;
+    if (!run) return;
+    endChallenge(run);
+    update({ status: 'editing' });
+    run.resolve(false);
+  }
+
+  async function mountWidget(container: HTMLElement): Promise<() => void> {
+    if (!snapshot.turnstile.enabled) return () => undefined;
+    if (challengeRun) {
+      challengeRun.mounted = true;
+      if (challengeRun.timer) clearTimeout(challengeRun.timer);
+      challengeRun.timer = undefined;
+    }
+    try {
+      const widget = await mountTurnstile(container, {
+        siteKey: snapshot.turnstile.siteKey,
+        onToken: (token) => {
+          update({ turnstile: { ...snapshot.turnstile, token, status: 'ready' } });
+          void continueChallenge();
+        },
+        onExpired: () =>
+          update({ turnstile: { ...snapshot.turnstile, token: null, status: 'loading' } }),
+        onError: () => {
+          update({ turnstile: { ...snapshot.turnstile, token: null, status: 'error' } });
+          void failChallenge();
         }
       });
-      return true;
+      mountedTurnstile = widget;
+      return () => {
+        widget.destroy();
+        if (mountedTurnstile === widget) mountedTurnstile = undefined;
+      };
     } catch (error) {
-      if (signal.aborted) return false;
-      const code = errorCode(error);
-      if (code === 'ANTI_SPAM_INVALID' || code === 'ANTI_SPAM_REQUIRED') resetTurnstileToken();
-      const missing = missingFieldIdsFromError(error).flatMap((id) => {
-        const component = componentById(id);
-        return component ? [issueFor(component, missingComponentCode(component.type))] : [];
-      });
-      const firstMissing = missing[0];
+      if (challengeRun) {
+        void failChallenge();
+        return () => undefined;
+      }
       update({
-        status: 'editing',
-        error: sessionError(error),
-        ...(firstMissing
-          ? {
-              issues: { ...snapshot.issues, ...Object.fromEntries(missing.map((issue) => [issue.componentId, issue])) },
-              stepIndex: stepIndexOf(firstMissing.componentId),
-              focusComponentId: firstMissing.componentId
-            }
-          : {})
+        turnstile: { ...snapshot.turnstile, status: 'error' },
+        error: sessionError(error)
       });
-      return false;
+      return () => undefined;
     }
   }
 
@@ -449,7 +630,7 @@ export function createFormSession(
       return false;
     }
     update({ issues: {}, focusComponentId: undefined, error: null });
-    if (turnstileEnabled && turnstileConfig.mode === 'require' && !snapshot.turnstile.token) {
+    if (upfrontTurnstile && turnstileConfig.mode === 'require' && !snapshot.turnstile.token) {
       update({ error: sessionError({ code: 'ANTI_SPAM_REQUIRED' }) });
       return false;
     }
@@ -528,6 +709,7 @@ export function createFormSession(
       controller = new AbortController();
       challenge = undefined;
       verifiedPhone = undefined;
+      cancelChallenge();
       mountedTurnstile?.reset();
       update(initialState());
     },
@@ -544,36 +726,16 @@ export function createFormSession(
       changeNumber
     },
     turnstile: {
-      async mount(container) {
-        if (!turnstileEnabled) return () => undefined;
-        try {
-          const widget = await mountTurnstile(container, {
-            siteKey: turnstileConfig.siteKey,
-            onToken: (token) => update({ turnstile: { ...snapshot.turnstile, token, status: 'ready' } }),
-            onExpired: () =>
-              update({ turnstile: { ...snapshot.turnstile, token: null, status: 'loading' } }),
-            onError: () => update({ turnstile: { ...snapshot.turnstile, token: null, status: 'error' } })
-          });
-          mountedTurnstile = widget;
-          return () => {
-            widget.destroy();
-            if (mountedTurnstile === widget) mountedTurnstile = undefined;
-          };
-        } catch (error) {
-          update({
-            turnstile: { ...snapshot.turnstile, status: 'error' },
-            error: sessionError(error)
-          });
-          return () => undefined;
-        }
-      },
+      mount: mountWidget,
       setToken(token) {
-        if (!turnstileEnabled) return;
+        if (!snapshot.turnstile.enabled) return;
         update({ turnstile: { ...snapshot.turnstile, token, status: token ? 'ready' : 'loading' } });
+        if (token) void continueChallenge();
       },
       fail() {
-        if (!turnstileEnabled) return;
+        if (!snapshot.turnstile.enabled) return;
         update({ turnstile: { ...snapshot.turnstile, token: null, status: 'error' } });
+        void failChallenge();
       }
     },
     message: resolve,
@@ -582,6 +744,7 @@ export function createFormSession(
       // The session stays usable afterwards (React StrictMode remounts reuse it).
       controller.abort();
       controller = new AbortController();
+      cancelChallenge();
       mountedTurnstile?.destroy();
       mountedTurnstile = undefined;
     }

@@ -85,7 +85,13 @@ export interface PublicFormFieldMatch {
 export interface PublicFormTurnstileProtection {
   /** A public site key. The server-side secret is never part of a definition. */
   siteKey: string;
-  mode: 'off' | 'flag' | 'require';
+  /**
+   * `challenge` (the default): no widget up front; a submission the server
+   * suspects of spam answers `ANTI_SPAM_CHALLENGE_REQUIRED` with a site key,
+   * and the visitor solves one Turnstile check before it is resubmitted.
+   * `flag` and `require` render the widget up front; `off` never does.
+   */
+  mode: 'off' | 'challenge' | 'flag' | 'require';
 }
 
 export interface PublicFormSpamProtection {
@@ -136,7 +142,10 @@ export interface PublicFormDefinition {
    * submits in it unless you pass another `language`.
    */
   language?: FormMessageLanguage | undefined;
-  /** Render an off-screen text input with this name and submit its value as `input.spam.honeypot`. */
+  /**
+   * Render a text input with this name inside `<div hidden inert aria-hidden="true">` and submit its
+   * value as `input.spam.honeypot`. Never render it off-screen: autofill fills focusable inputs named `website`.
+   */
   honeypotField: string;
   /** Discovery configuration for optional Turnstile mounting in a custom embed. */
   spamProtection: PublicFormSpamProtection;
@@ -372,7 +381,7 @@ function spamProtectionFrom(value: unknown): PublicFormSpamProtection {
   return {
     turnstile: {
       siteKey: stringValue(turnstile.siteKey) ?? '',
-      mode: mode === 'flag' || mode === 'require' ? mode : 'off'
+      mode: mode === 'challenge' || mode === 'flag' || mode === 'require' ? mode : 'off'
     }
   };
 }
