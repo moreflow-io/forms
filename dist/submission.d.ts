@@ -5,6 +5,7 @@ import type { JsonObject, JsonValue } from './json';
 import type { FormMessageLanguage } from './messages';
 /** @deprecated Use AcquisitionTracking from @moreflow/tracking for new shared integrations. */
 export type PublicFormTracking = AcquisitionTracking;
+/** Key-order- and locale-independent JSON of a submission, for its idempotency fingerprint. */
 export declare function serializeForFingerprint(value: unknown): string;
 export declare function fingerprintPayload(value: unknown): Promise<string>;
 /** A v4 UUID from Web Crypto, or a non-cryptographic `mf_` id where Web Crypto is unavailable. */
@@ -48,6 +49,14 @@ export interface PublicFormSubmissionInput {
      */
     locale?: FormMessageLanguage | undefined;
     spam?: JsonObject | undefined;
+    /**
+     * The SMS proof of a phone field with `verifyPhone`: the `challengeId` of the code the visitor
+     * passed with `checkPhoneVerification`. Required when that field has a value; Moreflow accepts
+     * each proof for one submission of its form. `createFormSession` sends it for you.
+     */
+    phoneVerification?: {
+        challengeId: string;
+    } | undefined;
     formEntryId?: string | undefined;
     /**
      * The experiment variants the visitor saw. Unset, the page's assignments from the tracker's memory

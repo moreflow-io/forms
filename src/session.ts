@@ -2,10 +2,11 @@ import {
   DECLINABLE_CONSENT_COMPONENT_TYPES,
   type PublicFormComponent,
   type PublicFormDefinition, 
+  hiddenFieldDefaults,
   partitionFormPages,
   phoneVerificationComponents
 } from './definition';
-import { formErrorMessage, missingFieldIdsFromError } from './error';
+import { missingFieldIdsFromError } from './error';
 import type { JsonObject, JsonValue } from './json';
 import { type FormCopyOptions, marketingConsentText, resolveFormMessage } from './messages';
 import { normalizePhoneNumber } from './phone';
@@ -14,9 +15,14 @@ import {
   type PhoneVerificationChallenge,
   sendPhoneVerification
 } from './phone-verification';
+import {
+  challengeSiteKey,
+  errorCode,
+  phoneProofRefused,
+  toFormSessionError
+} from './session-errors';
 import type {
   FormSession,
-  FormSessionError,
   FormSessionIssue,
   FormSessionOptions,
   FormSessionPhoneVerification,
@@ -37,6 +43,7 @@ import {
 } from './validation';
 import { validationMessage } from './validation-messages';
 
+export { toFormSessionError } from './session-errors';
 export type {
   FormSession,
   FormSessionError,
@@ -77,14 +84,6 @@ function redirectUrlFrom(raw: string | undefined): string | undefined {
 /** How long a spam challenge waits for the page to mount a widget container before showing its own overlay. */
 const CHALLENGE_CONTAINER_WAIT_MS = 1500;
 
-function challengeSiteKey(error: unknown): string | undefined {
-  if (errorCode(error) !== 'ANTI_SPAM_CHALLENGE_REQUIRED') return undefined;
-  const details = (error as { details?: unknown }).details;
-  const siteKey =
-    details && typeof details === 'object' ? (details as { siteKey?: unknown }).siteKey : undefined;
-  return typeof siteKey === 'string' && siteKey.trim() ? siteKey : undefined;
-}
-
 type SubmitOutcome =
   | { kind: 'submitted'; response: Awaited<ReturnType<typeof submitWithRetry>> }
   | { kind: 'failed'; error: unknown }
@@ -99,24 +98,6 @@ type ChallengeRun = {
   overlay: TurnstileChallengeOverlay | undefined;
   unmountOverlay: (() => void) | undefined;
 };
-
-function errorCode(error: unknown): string {
-  const code =
-    error && typeof error === 'object' ? (error as { code?: unknown }).code : undefined;
-  return typeof code === 'string' ? code : 'REQUEST_FAILED';
-}
-
-/** A caught failure as session state, with its localized message. */
-export function toFormSessionError(error: unknown, copy: FormCopyOptions): FormSessionError {
-  return {
-    code: errorCode(error),
-    message: formErrorMessage(error, copy),
-    retryable: Boolean(
-      error && typeof error === 'object' && (error as { retryable?: unknown }).retryable
-    ),
-    cause: error
-  };
-}
 
 /**
  * A framework-agnostic store that runs a public form for a custom embed: wizard
@@ -137,8 +118,20 @@ export function createFormSession(
   };
   const visibility = { companyName, defaultCountry: options.defaultCountry };
   const { steps, thankYou } = partitionFormPages(definition, { companyName });
-  const verificationComponent: PublicFormComponent | undefined =
-    phoneVerificationComponents(definition)[0];
+  const verificationComponents = phoneVerificationComponents(definition);
+
+  // A form verifies one phone field; a version published with several proves the first filled one.
+  function activeVerificationComponent(
+    values: Record<string, JsonValue | undefined> = snapshot.values
+  ): PublicFormComponent | undefined {
+    if (verificationComponents.length === 0) return undefined;
+    return (
+      verificationComponents.find((component) => {
+        const value = values[component.id];
+        return typeof value === 'string' && value.trim() !== '';
+      }) ?? verificationComponents[0]
+    );
+  }
   const turnstileConfig = definition.spamProtection.turnstile;
   // `flag` and `require` show the widget up front; `challenge` only when the server asks for it.
   const upfrontTurnstile =
@@ -159,14 +152,18 @@ export function createFormSession(
   let controller = new AbortController();
   let challenge: PhoneVerificationChallenge | undefined;
   let verifiedPhone: string | undefined;
+  /** The approved challenge of `verifiedPhone`; the submission sends it as its proof, which the server spends. */
+  let verifiedChallengeId: string | undefined;
   let mountedTurnstile: MountedTurnstile | undefined;
   let challengeRun: ChallengeRun | undefined;
   const listeners = new Set<() => void>();
 
   function initialState(): MutableState {
+    const values = { ...hiddenFieldDefaults(definition), ...options.initialValues };
+    const verificationComponent = activeVerificationComponent(values);
     return {
       stepIndex: 0,
-      values: { ...options.initialValues },
+      values,
       issues: {},
       focusComponentId: undefined,
       status: 'editing',
@@ -279,8 +276,9 @@ export function createFormSession(
   }
 
   function verificationPhone(): string | undefined {
-    if (!verificationComponent) return undefined;
-    const value = snapshot.values[verificationComponent.id];
+    const component = activeVerificationComponent();
+    if (!component) return undefined;
+    const value = snapshot.values[component.id];
     if (typeof value !== 'string') return undefined;
     const phone = normalizePhoneNumber(value, { defaultCountry: options.defaultCountry });
     return phone.status === 'valid' ? phone.e164 : undefined;
@@ -310,7 +308,10 @@ export function createFormSession(
             ...(challengeSupported ? { challengeSupported: true } : {})
           },
           ...(options.utmParams ? { utmParams: options.utmParams } : {}),
-          ...(options.consent ? { consent: options.consent } : {})
+          ...(options.consent ? { consent: options.consent } : {}),
+          ...(verifiedChallengeId && verificationPhone() === verifiedPhone
+            ? { phoneVerification: { challengeId: verifiedChallengeId } }
+            : {})
         },
         acquisitionTracking: options.acquisitionTracking,
         trackingCapture: options.trackingCapture,
@@ -344,6 +345,19 @@ export function createFormSession(
   function failSubmission(error: unknown) {
     const code = errorCode(error);
     if (code === 'ANTI_SPAM_INVALID' || code === 'ANTI_SPAM_REQUIRED') resetTurnstileToken();
+    const verificationComponent = activeVerificationComponent();
+    if (phoneProofRefused(error) && verificationComponent) {
+      // The server refused or already spent the proof: the next submit verifies the number again.
+      verifiedPhone = undefined;
+      verifiedChallengeId = undefined;
+      update({
+        phoneVerification: verification({
+          componentId: verificationComponent.id,
+          status: 'idle',
+          phoneNumber: undefined
+        })
+      });
+    }
     const missing = missingFieldIdsFromError(error).flatMap((id) => {
       const component = componentById(id);
       return component ? [issueFor(component, missingComponentCode(component.type))] : [];
@@ -500,6 +514,7 @@ export function createFormSession(
   }
 
   async function sendCode(): Promise<boolean> {
+    const verificationComponent = activeVerificationComponent();
     const state = snapshot.phoneVerification;
     if (!verificationComponent || !state || state.status === 'sending' || state.status === 'checking') {
       return false;
@@ -522,7 +537,13 @@ export function createFormSession(
     }
     const pendingSubmit = snapshot.status === 'verifying';
     const signal = controller.signal;
-    update({ phoneVerification: verification({ status: 'sending', error: null }) });
+    update({
+      phoneVerification: verification({
+        componentId: verificationComponent.id,
+        status: 'sending',
+        error: null
+      })
+    });
     try {
       const sent = await sendPhoneVerification({
         challengeBaseUrl: options.challengeBaseUrl,
@@ -573,6 +594,7 @@ export function createFormSession(
     }
     const enteredCode = code ?? state.code;
     const signal = controller.signal;
+    const checkedChallengeId = challenge.challengeId;
     update({ phoneVerification: verification({ status: 'checking', code: enteredCode, error: null }) });
     try {
       const result = await checkPhoneVerification({
@@ -588,6 +610,7 @@ export function createFormSession(
       });
       if (signal.aborted) return false;
       verifiedPhone = result.phoneNumber;
+      verifiedChallengeId = checkedChallengeId;
       challenge = undefined;
       update({
         phoneVerification: verification({ status: 'verified', phoneNumber: result.phoneNumber, code: '' })
@@ -601,6 +624,7 @@ export function createFormSession(
   }
 
   function changeNumber() {
+    const verificationComponent = activeVerificationComponent();
     if (!verificationComponent) return;
     challenge = undefined;
     update({
@@ -608,6 +632,7 @@ export function createFormSession(
       stepIndex: stepIndexOf(verificationComponent.id),
       focusComponentId: verificationComponent.id,
       phoneVerification: verification({
+        componentId: verificationComponent.id,
         status: 'idle',
         phoneNumber: undefined,
         code: '',
@@ -634,9 +659,13 @@ export function createFormSession(
       update({ error: sessionError({ code: 'ANTI_SPAM_REQUIRED' }) });
       return false;
     }
+    const verificationComponent = activeVerificationComponent();
     const phone = verificationPhone();
     if (verificationComponent && phone && phone !== verifiedPhone) {
-      update({ status: 'verifying' });
+      update({
+        status: 'verifying',
+        phoneVerification: verification({ componentId: verificationComponent.id })
+      });
       await sendCode();
       return false;
     }
@@ -651,22 +680,34 @@ export function createFormSession(
     },
     setValue(componentId, value) {
       const { [componentId]: _cleared, ...issues } = snapshot.issues;
+      const nextValues = { ...snapshot.values, [componentId]: value };
       const patch: Partial<MutableState> = {
-        values: { ...snapshot.values, [componentId]: value },
+        values: nextValues,
         issues,
         focusComponentId: undefined
       };
-      if (
-        verificationComponent?.id === componentId &&
-        snapshot.phoneVerification?.status === 'verified'
-      ) {
-        const phone =
-          typeof value === 'string'
-            ? normalizePhoneNumber(value, { defaultCountry: options.defaultCountry })
-            : undefined;
-        if (phone?.status !== 'valid' || phone.e164 !== verifiedPhone) {
-          verifiedPhone = undefined;
-          patch.phoneVerification = verification({ status: 'idle', phoneNumber: undefined });
+      const nextVerificationComponent = activeVerificationComponent(nextValues);
+      if (nextVerificationComponent && snapshot.phoneVerification) {
+        const componentChanged = snapshot.phoneVerification.componentId !== nextVerificationComponent.id;
+        if (snapshot.phoneVerification.status === 'verified') {
+          const nextValue = nextValues[nextVerificationComponent.id];
+          const phone =
+            typeof nextValue === 'string'
+              ? normalizePhoneNumber(nextValue, { defaultCountry: options.defaultCountry })
+              : undefined;
+          if (phone?.status !== 'valid' || phone.e164 !== verifiedPhone) {
+            verifiedPhone = undefined;
+            verifiedChallengeId = undefined;
+            patch.phoneVerification = verification({
+              componentId: nextVerificationComponent.id,
+              status: 'idle',
+              phoneNumber: undefined
+            });
+          } else if (componentChanged) {
+            patch.phoneVerification = verification({ componentId: nextVerificationComponent.id });
+          }
+        } else if (componentChanged) {
+          patch.phoneVerification = verification({ componentId: nextVerificationComponent.id });
         }
       }
       update(patch);
@@ -709,6 +750,7 @@ export function createFormSession(
       controller = new AbortController();
       challenge = undefined;
       verifiedPhone = undefined;
+      verifiedChallengeId = undefined;
       cancelChallenge();
       mountedTurnstile?.reset();
       update(initialState());

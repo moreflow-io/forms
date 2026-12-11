@@ -4,7 +4,7 @@ export type { AcquisitionTracking, AcquisitionTrackingConfig, StorageLike, Track
 export type { CreateFormsClientOptions, FormsClient } from './client';
 export { createFormsClient } from './client';
 export type { GetPublicFormOptions, PartitionedFormPages, PublicFormAccountId, PublicFormComponent, PublicFormDefinition, PublicFormFieldMatch, PublicFormOption, PublicFormPage, PublicFormRegularPage, PublicFormSettings, PublicFormSpamProtection, PublicFormThankYouItem, PublicFormThankYouPage, PublicFormTurnstileProtection, VisitorVisibilityOptions } from './definition';
-export { CONSENT_COMPONENT_TYPES, DECLINABLE_CONSENT_COMPONENT_TYPES, formInputComponents, getPublicForm, isComponentVisibleToVisitors, normalizePublicFormDefinition, PHONE_COMPONENT_TYPES, PRESENTATIONAL_COMPONENT_TYPES, partitionFormPages, phoneVerificationComponents, phoneVerificationRequired } from './definition';
+export { CONSENT_COMPONENT_TYPES, DECLINABLE_CONSENT_COMPONENT_TYPES, formInputComponents, getPublicForm, HIDDEN_FIELD_COMPONENT_TYPE, hiddenFieldDefaults, isComponentVisibleToVisitors, normalizePublicFormDefinition, PHONE_COMPONENT_TYPES, PRESENTATIONAL_COMPONENT_TYPES, partitionFormPages, phoneVerificationComponents, phoneVerificationRequired } from './definition';
 export type { FormErrorCode, FormErrorMessageOptions, MoreflowClientErrorCode, MoreflowErrorRecovery } from './error';
 export { formErrorMessage, MoreflowFormError, missingFieldIdsFromError, serverErrorCode, serverErrorMessage } from './error';
 export { isMoreflowError } from './internal/errors';

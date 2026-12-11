@@ -6,11 +6,14 @@ import {
   type TrackingCaptureOptions
 } from '@moreflow/tracking';
 import { MoreflowFormError } from './error';
+import { formExperimentFor, mergeExperimentVariants } from './form-experiment';
 import {
   type AcquisitionTrackingSetting,
   acquisitionTrackingConsented,
   captureUrlAcquisitionTracking
 } from './internal/acquisition-tracking';
+import { canonicalJson } from './internal/canonical-json';
+import { trackWebsiteConversion } from './internal/conversion-tracking';
 import {
   abortedErrorInit,
   fetchUnavailableInit,
@@ -21,32 +24,19 @@ import {
 } from './internal/errors';
 import { readResponseBody, resolveBaseUrl, resolveFetch } from './internal/http';
 import { type PageExperimentAssignment, pageExperimentAssignments } from './internal/page-experiments';
-import { formExperimentFor, mergeExperimentVariants } from './form-experiment';
-import { trackWebsiteConversion } from './internal/conversion-tracking';
+import { abortableSleep, retryDelayMs as nextRetryDelayMs, parseRetryAfterSeconds } from './internal/retry';
 import { createRandomId } from './internal/values';
-import { identifyWebsiteVisitor } from './internal/visitor-identify';
 import { pageVisitReference } from './internal/visit-reference';
+import { identifyWebsiteVisitor } from './internal/visitor-identify';
 import type { JsonObject, JsonValue } from './json';
 import type { FormMessageLanguage } from './messages';
 
 /** @deprecated Use AcquisitionTracking from @moreflow/tracking for new shared integrations. */
 export type PublicFormTracking = AcquisitionTracking;
 
-function stableValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(stableValue);
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value)
-        .filter(([, entry]) => entry !== undefined)
-        .sort(([left], [right]) => left.localeCompare(right))
-        .map(([key, entry]) => [key, stableValue(entry)])
-    );
-  }
-  return value;
-}
-
+/** Key-order- and locale-independent JSON of a submission, for its idempotency fingerprint. */
 export function serializeForFingerprint(value: unknown): string {
-  return JSON.stringify(stableValue(value)) ?? 'null';
+  return canonicalJson(value);
 }
 
 function djb2Hash(value: string): string {
@@ -176,6 +166,12 @@ export interface PublicFormSubmissionInput {
    */
   locale?: FormMessageLanguage | undefined;
   spam?: JsonObject | undefined;
+  /**
+   * The SMS proof of a phone field with `verifyPhone`: the `challengeId` of the code the visitor
+   * passed with `checkPhoneVerification`. Required when that field has a value; Moreflow accepts
+   * each proof for one submission of its form. `createFormSession` sends it for you.
+   */
+  phoneVerification?: { challengeId: string } | undefined;
   formEntryId?: string | undefined;
   /**
    * The experiment variants the visitor saw. Unset, the page's assignments from the tracker's memory
@@ -229,21 +225,6 @@ export interface SubmitWithRetryResult<T = unknown> {
   replayed: boolean;
 }
 
-function retryDelay(
-  response: Response,
-  attempt: number,
-  baseDelay: number,
-  maxDelay: number
-): number {
-  const retryAfterHeader = response.headers.get('Retry-After');
-  const retryAfter = Number(retryAfterHeader);
-  const delay =
-    retryAfterHeader !== null && Number.isFinite(retryAfter) && retryAfter >= 0
-      ? retryAfter * 1000
-      : baseDelay * 2 ** attempt;
-  return Math.min(delay, maxDelay);
-}
-
 function submissionHeaders(options: SubmitWithRetryOptions): Headers {
   try {
     const headers = new Headers(options.headers);
@@ -261,9 +242,6 @@ function submissionHeaders(options: SubmitWithRetryOptions): Headers {
   }
 }
 
-const defaultSleep = (milliseconds: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
-
 export async function submitWithRetry<T = unknown>(
   options: SubmitWithRetryOptions
 ): Promise<SubmitWithRetryResult<T>> {
@@ -274,7 +252,21 @@ export async function submitWithRetry<T = unknown>(
   const maxAttempts = Math.max(1, Math.floor(options.maxAttempts ?? 3));
   const retryDelayMs = Math.max(0, options.retryDelayMs ?? 250);
   const maxRetryDelayMs = Math.max(retryDelayMs, options.maxRetryDelayMs ?? 30_000);
-  const sleep = options.sleep ?? defaultSleep;
+  const signal = options.signal;
+  const sleep = (milliseconds: number) =>
+    options.sleep ? options.sleep(milliseconds) : abortableSleep(milliseconds, signal);
+  const aborted = (abortSignal: AbortSignal) =>
+    new MoreflowFormError(abortedErrorInit('Moreflow form submission was aborted.', abortSignal));
+  /** Waits before the next attempt; an abort during the wait ends the submission at once. */
+  const waitBeforeRetry = async (attempt: number, retryAfterSeconds?: number) => {
+    try {
+      await sleep(nextRetryDelayMs({ attempt, baseDelayMs: retryDelayMs, maxDelayMs: maxRetryDelayMs, retryAfterSeconds }));
+    } catch (cause) {
+      if (signal?.aborted) throw aborted(signal);
+      throw cause;
+    }
+    if (signal?.aborted) throw aborted(signal);
+  };
   const fetchImpl = resolveFetch(options.fetchImpl);
   if (!fetchImpl) throw new MoreflowFormError(fetchUnavailableInit('@moreflow/forms'));
   // Header and bearer-token validation is deterministic. Build it before any
@@ -329,11 +321,11 @@ export async function submitWithRetry<T = unknown>(
         method: 'POST',
         headers,
         body,
-        ...(options.signal ? { signal: options.signal } : {})
+        ...(signal ? { signal } : {})
       });
       const shouldRetry = retryableStatus(response.status) && retry < maxAttempts - 1;
       if (shouldRetry) {
-        await sleep(retryDelay(response, retry, retryDelayMs, maxRetryDelayMs));
+        await waitBeforeRetry(retry, parseRetryAfterSeconds(response.headers.get('Retry-After')));
         continue;
       }
 
@@ -365,17 +357,13 @@ export async function submitWithRetry<T = unknown>(
       throw failure;
     } catch (error) {
       if (error instanceof MoreflowFormError) throw error;
-      if (options.signal?.aborted) {
-        throw new MoreflowFormError(
-          abortedErrorInit('Moreflow form submission was aborted.', options.signal)
-        );
-      }
+      if (signal?.aborted) throw aborted(signal);
       if (retry >= maxAttempts - 1) {
         throw new MoreflowFormError(
           networkErrorInit('Moreflow form submission failed before a response was received.', error)
         );
       }
-      await sleep(Math.min(retryDelayMs * 2 ** retry, maxRetryDelayMs));
+      await waitBeforeRetry(retry);
     }
   }
 

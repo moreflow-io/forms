@@ -15,7 +15,7 @@ npm install @moreflow/forms
 ```
 
 The other public SDKs, the agent plugins, and the HTTP API are listed in the
-[moreflow SDK overview](https://docs.moreflow.io/#sdks).
+[moreflow SDK overview](https://docs.moreflow.io/api/sdks).
 
 ## Setup
 
@@ -40,7 +40,7 @@ The other public SDKs, the agent plugins, and the HTTP API are listed in the
 For HTML, WordPress, Webflow, Wix, and other pages without a JavaScript bundler, load the browser build before the script that uses it:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@moreflow/forms@0.11.0/dist/browser.js"></script>
+<script src="https://api.moreflow.io/public/sdk/forms/browser.js"></script>
 <script>
   const forms = window.MoreflowForms;
 
@@ -62,9 +62,9 @@ For HTML, WordPress, Webflow, Wix, and other pages without a JavaScript bundler,
 
 `window.MoreflowForms` exposes the same runtime API as the ESM package. The browser build is a classic, self-contained IIFE: it includes phone-number parsing and the default label catalogs and does not need import maps, a bundler, or a second script.
 
-Use the exact versioned jsDelivr URL shown above. Response caching and headers are CDN-managed; moreflow does not set cache headers for this npm-hosted file. Pin an exact published version and deliberately change the URL for every release, so a cached embed can never silently pick up new code. Do not use a bare package URL, a version range, or `@latest` for a production embed. The IIFE is the full bundle (about 44 KB gzip).
+The moreflow API serves this build itself, so your visitors' browsers contact only moreflow and no public CDN. It always matches the API it talks to, and browsers cache it for an hour. The IIFE is the full bundle (about 44 KB gzip).
 
-The host page's Content Security Policy must allow the CDN and the API, for example `script-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://api.moreflow.io`. Whether a browser origin may load or submit the form is decided by the form's allowed domains (see [Setup](#setup)). The browser calls `https://api.moreflow.io` directly: loading the definition, submissions, and phone verification all answer CORS requests from any site, including the preflight the browser sends before a JSON request, and the allowed-domain check then runs on the real request.
+The host page's Content Security Policy must allow the API for scripts and requests, for example `script-src 'self' https://api.moreflow.io; connect-src 'self' https://api.moreflow.io`. Whether a browser origin may load or submit the form is decided by the form's allowed domains (see [Setup](#setup)). The browser calls `https://api.moreflow.io` directly: loading the definition, submissions, and phone verification all answer CORS requests from any site, including the preflight the browser sends before a JSON request, and the allowed-domain check then runs on the real request.
 
 You do not need a proxy. Route these requests through your own server only when your Content Security Policy cannot list `https://api.moreflow.io`, and know what it costs. Preserving per-visitor rate limiting would require forwarding the real client IP through infrastructure moreflow trusts. The public API currently rejects caller-supplied `CF-Connecting-IP` at Cloudflare and does not trust `X-Forwarded-For`, so all visitors share one rate limit at your server's IP. Forward the browser's `Origin` header unchanged, or the allowed-domain check no longer protects anything: a proxy that sends no `Origin` is rejected, and one that sets a fixed `Origin` lets anyone who reaches it through. Never add an API token in the proxy; the public endpoints do not need one. Pass `baseUrl: ''` (or your proxy's URL) to send the requests there.
 
@@ -929,7 +929,7 @@ If storage is unavailable or throws — including a caller-provided `StorageLike
 
 Payload fingerprints use SHA-256 when `crypto.subtle` is available and a deterministic djb2 fallback on insecure HTTP pages. Idempotency keys still require `crypto.getRandomValues`, which browsers provide on those pages.
 
-The helper posts to `{baseUrl}/forms/{formId}/submissions` and sends both the `Idempotency-Key` header and JSON `idempotencyKey` field. `baseUrl` defaults to `https://api.moreflow.io`, which a browser on an allowed domain calls without a token (see [Setup](#setup)); pass `baseUrl: ''` to post to your page's own origin only behind an optional same-origin proxy (see [Script-tag platforms](#script-tag-platforms) for what a proxy costs). Server-side code that submits on its own behalf can pass `token` to send `Authorization: Bearer <token>` on every attempt, including a replay of a stored idempotent body; never pass a token from browser code. You can also pass `headers` for additional request headers; the helper always supplies the JSON content type and idempotency key. See the [API idempotency guide](https://docs.moreflow.io/#idempotency) for the server contract and recovery table.
+The helper posts to `{baseUrl}/forms/{formId}/submissions` and sends both the `Idempotency-Key` header and JSON `idempotencyKey` field. `baseUrl` defaults to `https://api.moreflow.io`, which a browser on an allowed domain calls without a token (see [Setup](#setup)); pass `baseUrl: ''` to post to your page's own origin only behind an optional same-origin proxy (see [Script-tag platforms](#script-tag-platforms) for what a proxy costs). Server-side code that submits on its own behalf can pass `token` to send `Authorization: Bearer <token>` on every attempt, including a replay of a stored idempotent body; never pass a token from browser code. You can also pass `headers` for additional request headers; the helper always supplies the JSON content type and idempotency key. See the [API idempotency guide](https://docs.moreflow.io/api/idempotency) for the server contract and recovery table.
 
 ## Error messages
 
@@ -1013,14 +1013,15 @@ composePhoneNumber('DE', '0170 123-4567'); // '+491701234567'
 
 ## Phone verification
 
-When a form's phone field has verification enabled, the definition says so — check `phoneVerificationRequired(definition)` (or the `verifyPhone` flag on the component). **Verification is enforced by the embed flow, not by the submission endpoint**: a custom embed that skips this silently submits unverified numbers. Verify before submitting:
+When a form's phone field has verification enabled, the definition says so — check `phoneVerificationRequired(definition)` (or the `verifyPhone` flag on the component). **The submission endpoint enforces it**: a submission whose verified phone field has a value must carry the approved proof as `phoneVerification.challengeId`, or it is refused with `VALIDATION_ERROR` and `details.phoneVerification` set to `required`, `replayed` (already spent) or `expired`; verify the number again for any of them. Each proof is accepted for one submission of its form, within 30 minutes of the check; codes are sent only for a form that verifies a phone field. `createFormSession` does all of this for you. Verify before submitting:
 
 ```ts
 import {
   checkPhoneVerification,
   getPublicForm,
   phoneVerificationRequired,
-  sendPhoneVerification
+  sendPhoneVerification,
+  submitWithRetry
 } from '@moreflow/forms';
 
 const definition = await getPublicForm({ formId, baseUrl: 'https://api.moreflow.io' });
@@ -1040,7 +1041,11 @@ if (phoneVerificationRequired(definition)) {
     challengeId: challenge.challengeId,
     baseUrl: 'https://api.moreflow.io'
   });
-  // Submit with the verified E.164 `phoneNumber` in the form data.
+  // Submit with the verified E.164 `phoneNumber` in the form data and the proof:
+  await submitWithRetry({
+    formId,
+    input: { data: { [phoneFieldId]: phoneNumber }, phoneVerification: { challengeId: challenge.challengeId } }
+  });
 }
 ```
 

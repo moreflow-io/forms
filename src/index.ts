@@ -40,6 +40,8 @@ export {
   DECLINABLE_CONSENT_COMPONENT_TYPES,
   formInputComponents,
   getPublicForm,
+  HIDDEN_FIELD_COMPONENT_TYPE,
+  hiddenFieldDefaults,
   isComponentVisibleToVisitors,
   normalizePublicFormDefinition,
   PHONE_COMPONENT_TYPES,

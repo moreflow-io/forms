@@ -107,6 +107,41 @@ describe('form session phone verification', () => {
     expect(form.getSnapshot().phoneVerification).toMatchObject({ status: 'idle', phoneNumber: undefined });
   });
 
+  it('submits the verified number with its proof and asks for a new code when the server refuses it (moreflow-gvhnu8)', async () => {
+    const bodies: unknown[] = [];
+    let refuse = true;
+    const routes: Record<string, () => Response> = {
+      'PUT /forms/form-1/phone-verification': sendOk,
+      'POST /forms/form-1/phone-verification': verifyOk,
+      'POST /forms/form-1/submissions': () =>
+        refuse
+          ? json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'used', context: { phoneVerification: 'replayed' } } }, 400)
+          : json({ success: true, data: { id: 'entry-1' } })
+    };
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const key = `${init?.method ?? 'GET'} ${String(input)}`;
+      const route = Object.keys(routes).find((candidate) => key.endsWith(candidate));
+      if (!route) throw new Error(`Unexpected request ${key}`);
+      if (route.endsWith('submissions')) bodies.push(JSON.parse(String(init?.body)));
+      return routes[route]!();
+    });
+    const form = session(definitionWith({}, [{ id: 'phone', type: 'phone_number', required: true, verifyPhone: true }]), { fetchImpl, maxAttempts: 1 });
+    form.setValue('topic', 'MPU');
+    form.setValue('phone', '0170 1234567');
+    await form.next();
+    expect(await form.submit()).toBe(false);
+    expect(form.getSnapshot().status).toBe('verifying');
+    expect(await form.phoneVerification.verify('123456')).toBe(false);
+    expect(bodies[0]).toMatchObject({ data: { phone: '+491701234567' }, phoneVerification: { challengeId: 'challenge-1' } });
+    expect(form.getSnapshot()).toMatchObject({ status: 'editing', phoneVerification: { status: 'idle' } });
+
+    refuse = false;
+    expect(await form.submit()).toBe(false);
+    expect(form.getSnapshot().status).toBe('verifying');
+    expect(await form.phoneVerification.verify('123456')).toBe(true);
+    expect(bodies[1]).toMatchObject({ phoneVerification: { challengeId: 'challenge-1' } });
+  });
+
   it('keeps the code panel open when a resend fails', async () => {
     let sends = 0;
     const { fetchImpl } = api({
@@ -138,6 +173,44 @@ describe('form session phone verification', () => {
     expect(form.getSnapshot()).toMatchObject({ status: 'editing', stepIndex: 1, phoneVerification: { status: 'idle', code: '' } });
     // The challenge is gone after changing the number.
     expect(await form.phoneVerification.verify('123456')).toBe(false);
+  });
+
+  it('verifies the first filled verified phone field when a legacy form has two', async () => {
+    const { calls, fetchImpl } = api({
+      'PUT /forms/form-1/phone-verification': () =>
+        json({ challengeId: 'ch-second', phoneNumber: '+491701234567', expiresAt: '2026-04-17T10:10:00.000Z' }),
+      'POST /forms/form-1/phone-verification': () =>
+        json({ verified: true, phoneNumber: '+491701234567' }),
+      'POST /forms/form-1/submissions': () => json({ id: 'submission-1' })
+    });
+    const form = session(
+      definitionWith({}, [
+        { id: 'phone_primary', type: 'phone_number', required: false, verifyPhone: true },
+        { id: 'phone_secondary', type: 'phone_number', required: false, verifyPhone: true }
+      ]),
+      { fetchImpl, maxAttempts: 1 }
+    );
+    form.setValue('topic', 'MPU');
+    form.setValue('phone_secondary', '+49 170 1234567');
+
+    expect(form.getSnapshot().phoneVerification?.componentId).toBe('phone_secondary');
+    expect(await form.submit()).toBe(false);
+    expect(form.getSnapshot()).toMatchObject({
+      status: 'verifying',
+      phoneVerification: { componentId: 'phone_secondary', status: 'code_sent', phoneNumber: '+491701234567' }
+    });
+
+    expect(await form.phoneVerification.verify('123456')).toBe(true);
+    expect(form.getSnapshot().status).toBe('submitted');
+    expect(calls).toEqual([
+      'PUT /forms/form-1/phone-verification',
+      'POST /forms/form-1/phone-verification',
+      'POST /forms/form-1/submissions'
+    ]);
+    expect(JSON.parse(String(fetchImpl.mock.calls[2]?.[1]?.body))).toMatchObject({
+      data: { topic: 'MPU', phone_secondary: '+491701234567' },
+      phoneVerification: { challengeId: 'ch-second' }
+    });
   });
 
 });

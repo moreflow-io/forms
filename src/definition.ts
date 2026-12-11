@@ -1,4 +1,5 @@
 import { MoreflowFormError } from './error';
+import { experimentFromRender, pageVisitorKey, rememberFormExperiment, trackExposure } from './form-experiment';
 import {
   abortedErrorInit,
   fetchUnavailableInit,
@@ -10,7 +11,6 @@ import { readResponseBody, resolveBaseUrl, resolveFetch } from './internal/http'
 import { isRecord } from './internal/values';
 import type { JsonObject } from './json';
 import type { FormMessageLanguage } from './messages';
-import { experimentFromRender, pageVisitorKey, rememberFormExperiment, trackExposure } from './form-experiment';
 
 export interface PublicFormOption {
   id?: string | undefined;
@@ -34,6 +34,8 @@ export interface PublicFormComponent {
   options?: PublicFormOption[] | undefined;
   /** Privacy checkbox text or a `forms.privacy.*` message key. */
   checkboxText?: string | undefined;
+  /** Hidden fields only: the value to submit when the page sets none (see `hiddenFieldDefaults`). */
+  defaultValue?: string | undefined;
   /** Phone fields only: the embed must run phone verification before submitting. */
   verifyPhone?: boolean | undefined;
   /**
@@ -178,6 +180,27 @@ export const PRESENTATIONAL_COMPONENT_TYPES: ReadonlySet<string> = new Set([
   'iframe'
 ]);
 
+/**
+ * A field the page never shows: calculators, scorecards and embeds set its value
+ * (`session.setValue`, or the submitted data) and it submits like any input,
+ * including CRM field mapping and automation variables.
+ */
+export const HIDDEN_FIELD_COMPONENT_TYPE = 'hidden';
+
+/** The configured `defaultValue` of every hidden field, keyed by component id. */
+export function hiddenFieldDefaults(definition: PublicFormDefinition): Record<string, string> {
+  const defaults: Record<string, string> = {};
+  for (const page of definition.pages) {
+    if (page.type !== 'regular') continue;
+    for (const component of page.components) {
+      if (component.type === HIDDEN_FIELD_COMPONENT_TYPE && component.defaultValue !== undefined) {
+        defaults[component.id] = component.defaultValue;
+      }
+    }
+  }
+  return defaults;
+}
+
 export const PHONE_COMPONENT_TYPES: ReadonlySet<string> = new Set(['phone', 'phone_number']);
 
 /**
@@ -221,7 +244,8 @@ export interface VisitorVisibilityOptions {
  * whitespace; Moreflow never supplies that legal wording itself. A
  * `marketing_consent` checkbox is hidden unless `options.companyName` is a
  * non-blank name, because its text names the company (see
- * `marketingConsentText`). Every other component is always visible.
+ * `marketingConsentText`). A `hidden` field is never shown: the page sets its
+ * value and the server validates it. Every other component is always visible.
  */
 export function isComponentVisibleToVisitors(
   component: {
@@ -233,6 +257,7 @@ export function isComponentVisibleToVisitors(
   if (component.type === 'marketing_consent') {
     return typeof options.companyName === 'string' && options.companyName.trim().length > 0;
   }
+  if (component.type === HIDDEN_FIELD_COMPONENT_TYPE) return false;
   if (component.type !== 'tracking_consent') return true;
   return typeof component.checkboxText === 'string' && component.checkboxText.trim().length > 0;
 }
@@ -275,6 +300,7 @@ function normalizeComponent(value: unknown): PublicFormComponent | null {
     showPlaceholder: typeof value.showPlaceholder === 'boolean' ? value.showPlaceholder : undefined,
     ...(options ? { options } : {}),
     checkboxText: stringValue(value.checkboxText),
+    ...(typeof value.defaultValue === 'string' ? { defaultValue: value.defaultValue } : {}),
     ...(value.verifyPhone === true ? { verifyPhone: true } : {}),
     importAs: stringValue(value.importAs),
     size: stringValue(value.size),
@@ -541,7 +567,7 @@ export async function getPublicForm(options: GetPublicFormOptions): Promise<Publ
   const experiment = experimentFromRender(body);
   // One render, one exposure; the submission of this form then carries the assigned variant.
   rememberFormExperiment(options.formId, experiment);
-  if (experiment) trackExposure(experiment);
+  if (experiment) trackExposure(experiment, options.formId);
   const definition = normalizePublicFormDefinition(body, { formId: options.formId });
   return experiment ? { ...definition, experiment } : definition;
 }

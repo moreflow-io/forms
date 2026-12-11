@@ -4,6 +4,15 @@ All notable changes to `@moreflow/forms` are documented in this file.
 
 ## Unreleased
 
+## 0.11.1
+
+- **Required for forms with SMS phone verification:** Moreflow now refuses a submission whose `verifyPhone` field has a value unless it carries the visitor's approved proof as `phoneVerification.challengeId`; it answers `VALIDATION_ERROR` with `details.phoneVerification` `required`, `replayed` (already spent by a submission) or `expired` (checked over 30 minutes ago), and sends codes only for a form that verifies a phone field. `createFormSession` and `useMoreflowForm` send the proof of the number they verified and ask for a new code when the server refuses it; callers of `submitWithRetry` pass `input.phoneVerification` themselves (moreflow-gvhnu8).
+- Add the `hidden` field type for values the page sets but never shows (calculator and scorecard outputs, embed context): `HIDDEN_FIELD_COMPONENT_TYPE`, `hiddenFieldDefaults(definition)` and the component's optional `defaultValue`. Set the value with `session.setValue`; it submits like any input, including CRM field mapping and automation variables (moreflow-md123f.1).
+- Fix: an abort during the wait between submission retries ends the submission at once with the aborted error, and a `Retry-After` HTTP date is honoured as well as a number of seconds (moreflow-jzi998.18).
+- Fix: the submission's idempotency fingerprint orders keys by code unit instead of the runtime locale, so the same submission gets the same fingerprint on every device (moreflow-jzi998.18).
+- `trackExposure(experiment, formId?)` records a form experiment exposure once per page view (moreflow-jzi998.18).
+- Docs: README links point to the developer docs pages (for example `docs.moreflow.io/api/sdks`) instead of the retired one-page `docs.moreflow.io/#…` anchors (moreflow-rgpflh).
+
 ## 0.11.0
 
 - **Breaking — requires the next minor release:** spam protection asks a suspicious visitor to prove they are human instead of rejecting them. The `SPAM_REJECTED` error code is gone: the server no longer rejects a filled honeypot. In the new default mode `challenge` (added to `spamProtection.turnstile.mode`), a submission with a filled honeypot gets `ANTI_SPAM_CHALLENGE_REQUIRED` with `details.siteKey`, the visitor solves one Turnstile check, and the submission is sent again with the token. Requests that do not declare `spam.challengeSupported: true` are stored as suspected spam for review instead, so no lead is lost.

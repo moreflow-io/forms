@@ -21,6 +21,8 @@ export interface PublicFormComponent {
     options?: PublicFormOption[] | undefined;
     /** Privacy checkbox text or a `forms.privacy.*` message key. */
     checkboxText?: string | undefined;
+    /** Hidden fields only: the value to submit when the page sets none (see `hiddenFieldDefaults`). */
+    defaultValue?: string | undefined;
     /** Phone fields only: the embed must run phone verification before submitting. */
     verifyPhone?: boolean | undefined;
     /**
@@ -148,6 +150,14 @@ export interface PublicFormDefinition {
 }
 /** Component types that render content and never collect input. */
 export declare const PRESENTATIONAL_COMPONENT_TYPES: ReadonlySet<string>;
+/**
+ * A field the page never shows: calculators, scorecards and embeds set its value
+ * (`session.setValue`, or the submitted data) and it submits like any input,
+ * including CRM field mapping and automation variables.
+ */
+export declare const HIDDEN_FIELD_COMPONENT_TYPE = "hidden";
+/** The configured `defaultValue` of every hidden field, keyed by component id. */
+export declare function hiddenFieldDefaults(definition: PublicFormDefinition): Record<string, string>;
 export declare const PHONE_COMPONENT_TYPES: ReadonlySet<string>;
 /**
  * Consent checkboxes. The privacy checkboxes acknowledge the privacy notice;
@@ -179,7 +189,8 @@ export interface VisitorVisibilityOptions {
  * whitespace; Moreflow never supplies that legal wording itself. A
  * `marketing_consent` checkbox is hidden unless `options.companyName` is a
  * non-blank name, because its text names the company (see
- * `marketingConsentText`). Every other component is always visible.
+ * `marketingConsentText`). A `hidden` field is never shown: the page sets its
+ * value and the server validates it. Every other component is always visible.
  */
 export declare function isComponentVisibleToVisitors(component: {
     type: string;

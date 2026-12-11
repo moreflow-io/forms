@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AcquisitionTracking, PublicFormTracking, TrackingCaptureOptions } from './index';
 import {
   captureAcquisitionTracking,
   checkPhoneVerification,
@@ -6,14 +7,13 @@ import {
   createIdempotencyStore,
   createMemoryStorage,
   fingerprintPayload,
-  missingFieldIdsFromError,
   MoreflowFormError,
+  missingFieldIdsFromError,
   normalizePhoneNumber,
   normalizePhoneToE164,
   sendPhoneVerification,
   submitWithRetry
 } from './index';
-import type { AcquisitionTracking, PublicFormTracking, TrackingCaptureOptions } from './index';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -234,7 +234,10 @@ describe('@moreflow/forms', () => {
       requests[1]?.headers.get('Idempotency-Key')
     );
     expect(await requests[0]?.text()).toBe(await requests[1]?.text());
-    expect(waits).toEqual([250]);
+    // Jittered backoff: between half and all of the 250 ms base delay.
+    expect(waits).toHaveLength(1);
+    expect(waits[0]).toBeGreaterThanOrEqual(125);
+    expect(waits[0]).toBeLessThanOrEqual(250);
     expect(result.replayed).toBe(true);
     expect(result.data).toEqual({ record: { id: 'submission-1' } });
     expect(
