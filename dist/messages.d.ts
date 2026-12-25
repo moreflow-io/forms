@@ -2,7 +2,7 @@
  * Default de/en copy for the `forms.*` message keys that Moreflow persists in
  * published form definitions (labels, placeholders, privacy texts, button
  * texts). Generated from the Moreflow message catalogs — do not edit values by
- * hand; regenerate them from `messages/de.json` and `messages/en.json`.
+ * hand; regenerate them from `messages/*.de.json` and `messages/*.en.json`.
  */
 export type FormMessageLanguage = 'de' | 'en';
 export declare const FORM_MESSAGE_LANGUAGES: readonly FormMessageLanguage[];

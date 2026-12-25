@@ -1,4 +1,4 @@
-import { type PageExperimentAssignment } from './internal/page-experiments';
+import { type PageExperimentAssignment } from './_internal/page-experiments.js';
 /**
  * The form experiment a hosted form render assigns the visitor to (docs/website-analytics.md §7.3).
  * The render response carries `experiment: { key, variant }`; the shared page-experiment helpers keep it
@@ -6,7 +6,7 @@ import { type PageExperimentAssignment } from './internal/page-experiments';
  * submission's `experimentVariants`.
  */
 export type PublicFormExperiment = PageExperimentAssignment;
-export { mergeExperimentVariants, pageVisitorKey } from './internal/page-experiments';
+export { mergeExperimentVariants, pageVisitorKey } from './_internal/page-experiments.js';
 export declare function rememberFormExperiment(formId: string, experiment: PublicFormExperiment | null | undefined): void;
 export declare function formExperimentFor(formId: string): PublicFormExperiment | undefined;
 /** Reads the render response's `experiment`; anything that is not `{ key, variant }` strings is no assignment. */

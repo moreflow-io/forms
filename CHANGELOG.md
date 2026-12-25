@@ -4,6 +4,23 @@ All notable changes to `@moreflow/forms` are documented in this file.
 
 ## Unreleased
 
+## 0.12.0
+
+- **Breaking — requires the next minor release:** the minimum Node.js version is 22.12. Node.js 18 and 20 no longer receive security fixes. Browser support is unchanged (moreflow-d28s0o.2).
+- The package also loads through `require()`, so CommonJS projects can use it without a dynamic import (moreflow-d28s0o.2).
+- Fix: the repository, issue and README links on npm open this package's own repository instead of a missing page (moreflow-d28s0o.1).
+- Add a ready-made form: `<moreflow-form form-id="…">` (`@moreflow/forms/widget`, or the script tag `https://api.moreflow.io/public/sdk/forms/widget.js`) and `<MoreflowForm />` (`@moreflow/forms/react`). It renders the latest published version with steps, validation, consent, spam checks, phone verification and the thank-you page, in German and English, and takes `--mf-form-*` CSS properties. The script tag downloads phone number parsing only for forms with a phone field (moreflow-d28s0o.6, moreflow-d28s0o.7).
+- `@moreflow/forms/react` is marked as a client module, so a Next.js server component can render `<MoreflowForm />` directly (moreflow-d28s0o.6).
+- Fix: `createFormSession`, `useMoreflowForm`, `validateFormValues` and `prepareSubmissionData` read phone numbers without a country code in the country of the account that owns the form (`definition.phoneCountry`, new in `GET /forms/{formId}`) instead of always Germany. Before, a US visitor's "(415) 555-2671" was submitted as a German number. Pass `defaultCountry` to override it. While the account has no confirmed country, only numbers with "+" or "00" and German mobile numbers ("0171 …") are accepted; `defaultCountry: null` asks for the same.
+- `normalizePhoneNumber`, `normalizePhoneToE164`, `describePhoneInput`, `validateComponentValue`, `validateFormPage`, `sendPhoneVerification` and `checkPhoneVerification` do not know the form's account and still default to Germany: pass `defaultCountry` (for example `definition.phoneCountry`) when visitors are elsewhere.
+- Fix: a number written with "00" is read as international in every country.
+- Fix: when the server refuses the SMS proof of a phone number, `formErrorMessage`, `createFormSession`, `useMoreflowForm` and the ready-made form say that the code is invalid, already used or expired instead of "Please fill in all required fields." The error `code` stays `VALIDATION_ERROR`. Override the text with `messages.errors.INVALID_VERIFICATION_PROOF`, `VERIFICATION_PROOF_REPLAYED` or `VERIFICATION_PROOF_EXPIRED`; without one, your `VALIDATION_ERROR` text is still used (moreflow-d28s0o.8).
+- Sellers in the US: a form that asks for a phone number can come with an optional, unticked SMS consent checkbox (`definition.smsConsent`). The ready-made form shows it; custom embeds render `snapshot.smsConsent` and report it with `session.setSmsConsent`, or pass `input.smsConsent` to `submitWithRetry`. Forms of other sellers are unchanged (moreflow-hkjfeq.64).
+
+## 0.11.2
+
+- **Changed response:** `POST /forms/{formId}/submissions` answers with an acknowledgement instead of the stored submission: `id`, `formId`, `status` (always `"accepted"`), `submittedAt` and `testMode`. It is the same for every stored submission, so it no longer reports spam screening, the stored answers, tracking values or processing state; `result.submission` from `createFormSession`, `useMoreflowForm` and `submitWithRetry` carries these five fields. Earlier versions keep working, they only read `id`. The helpers no longer call the tracker's `identify` after a submission, because the response carries no contact id (moreflow-7mqvty).
+
 ## 0.11.1
 
 - **Required for forms with SMS phone verification:** Moreflow now refuses a submission whose `verifyPhone` field has a value unless it carries the visitor's approved proof as `phoneVerification.challengeId`; it answers `VALIDATION_ERROR` with `details.phoneVerification` `required`, `replayed` (already spent by a submission) or `expired` (checked over 30 minutes ago), and sends codes only for a form that verifies a phone field. `createFormSession` and `useMoreflowForm` send the proof of the number they verified and ask for a new code when the server refuses it; callers of `submitWithRetry` pass `input.phoneVerification` themselves (moreflow-gvhnu8).

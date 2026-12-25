@@ -31,4 +31,6 @@ export type UseMoreflowFormResult = {
  * so remount the component (for example with a `key`) to change `language`.
  */
 export declare function useMoreflowForm(options: UseMoreflowFormOptions): UseMoreflowFormResult;
-export type { FormSession, FormSessionError, FormSessionOptions, FormSessionSnapshot } from './session-types';
+export type { FormSession, FormSessionError, FormSessionOptions, FormSessionSnapshot, } from './session-types';
+export { MoreflowForm, type MoreflowFormProps } from './react-widget';
+export type { MoreflowFormErrorEventDetail, MoreflowFormReadyEventDetail, MoreflowFormStepEventDetail, MoreflowFormSubmittedEventDetail, MoreflowFormTheme, } from './widget/types';

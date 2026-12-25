@@ -1,34 +1,26 @@
 import {
   DECLINABLE_CONSENT_COMPONENT_TYPES,
   type PublicFormComponent,
-  type PublicFormDefinition, 
+  type PublicFormDefinition,
   hiddenFieldDefaults,
   partitionFormPages,
-  phoneVerificationComponents
+  phoneVerificationComponents,
 } from './definition';
 import { missingFieldIdsFromError } from './error';
 import type { JsonObject, JsonValue } from './json';
 import { type FormCopyOptions, marketingConsentText, resolveFormMessage } from './messages';
 import { normalizePhoneNumber } from './phone';
-import {
-  checkPhoneVerification,
-  type PhoneVerificationChallenge,
-  sendPhoneVerification
-} from './phone-verification';
-import {
-  challengeSiteKey,
-  errorCode,
-  phoneProofRefused,
-  toFormSessionError
-} from './session-errors';
+import { checkPhoneVerification, type PhoneVerificationChallenge, sendPhoneVerification } from './phone-verification';
+import { challengeSiteKey, errorCode, phoneProofRefused, toFormSessionError } from './session-errors';
 import type {
   FormSession,
   FormSessionIssue,
   FormSessionOptions,
   FormSessionPhoneVerification,
   FormSessionSnapshot,
-  FormSessionTurnstile
+  FormSessionTurnstile,
 } from './session-types';
+import { smsConsentBox, smsConsentInput } from './sms-consent';
 import { submitWithRetry } from './submission';
 import { type MountedTurnstile, mountTurnstile } from './turnstile';
 import { createTurnstileChallengeOverlay, type TurnstileChallengeOverlay } from './turnstile-challenge-overlay';
@@ -39,7 +31,7 @@ import {
   prepareSubmissionData,
   validateComponentValue,
   validateFormPage,
-  validateFormValues
+  validateFormValues,
 } from './validation';
 import { validationMessage } from './validation-messages';
 
@@ -52,23 +44,16 @@ export type {
   FormSessionPhoneVerification,
   FormSessionPhoneVerificationActions,
   FormSessionResult,
+  FormSessionSmsConsent,
   FormSessionSnapshot,
   FormSessionStatus,
   FormSessionTurnstile,
-  FormSessionTurnstileActions
+  FormSessionTurnstileActions,
 } from './session-types';
 
 type MutableState = Omit<
   FormSessionSnapshot,
-  | 'definition'
-  | 'language'
-  | 'companyName'
-  | 'steps'
-  | 'step'
-  | 'isFirstStep'
-  | 'isLastStep'
-  | 'progress'
-  | 'labels'
+  'definition' | 'language' | 'companyName' | 'steps' | 'step' | 'isFirstStep' | 'isLastStep' | 'progress' | 'labels'
 >;
 
 function redirectUrlFrom(raw: string | undefined): string | undefined {
@@ -99,24 +84,36 @@ type ChallengeRun = {
   unmountOverlay: (() => void) | undefined;
 };
 
+function initialTurnstile(
+  turnstileConfig: PublicFormDefinition['spamProtection']['turnstile'],
+  upfrontTurnstile: boolean
+): FormSessionTurnstile {
+  return {
+    enabled: upfrontTurnstile,
+    mode: turnstileConfig.mode,
+    siteKey: turnstileConfig.siteKey,
+    token: null,
+    status: upfrontTurnstile ? 'loading' : 'disabled',
+    challenge: false,
+  };
+}
+
 /**
  * A framework-agnostic store that runs a public form for a custom embed: wizard
  * steps, values, localized validation, phone verification, honeypot,
  * Turnstile, submission and the thank-you result. Render from `getSnapshot()`
  * and re-render on `subscribe`; the actions keep the hosted form's rules.
  */
-export function createFormSession(
-  definition: PublicFormDefinition,
-  options: FormSessionOptions = {}
-): FormSession {
+export function createFormSession(definition: PublicFormDefinition, options: FormSessionOptions = {}): FormSession {
   const language = options.language ?? definition.language ?? 'de';
   const companyName = options.companyName ?? definition.companyName;
   const copy: FormCopyOptions = {
     language,
     formality: options.formality,
-    messages: options.messages
+    messages: options.messages,
   };
-  const visibility = { companyName, defaultCountry: options.defaultCountry };
+  const defaultCountry = options.defaultCountry === undefined ? definition.phoneCountry : options.defaultCountry;
+  const visibility = { companyName, defaultCountry };
   const { steps, thankYou } = partitionFormPages(definition, { companyName });
   const verificationComponents = phoneVerificationComponents(definition);
 
@@ -140,13 +137,11 @@ export function createFormSession(
     resolveFormMessage(value, {
       language,
       messages: options.messages,
-      ...(companyName ? { params: { companyName } } : {})
+      ...(companyName ? { params: { companyName } } : {}),
     });
   const labels = {
-    submit:
-      resolve(definition.settings.submitButtonText) || resolve('forms.settings.submitButton'),
-    continue:
-      resolve(definition.settings.continueButtonText) || resolve('forms.settings.continueButton')
+    submit: resolve(definition.settings.submitButtonText) || resolve('forms.settings.submitButton'),
+    continue: resolve(definition.settings.continueButtonText) || resolve('forms.settings.continueButton'),
   };
 
   let controller = new AbortController();
@@ -175,23 +170,13 @@ export function createFormSession(
             phoneNumber: undefined,
             code: '',
             expiresAt: undefined,
-            error: null
+            error: null,
           }
         : null,
       honeypot: { name: definition.honeypotField, value: '' },
-      turnstile: initialTurnstile(),
-      result: null
-    };
-  }
-
-  function initialTurnstile(): FormSessionTurnstile {
-    return {
-      enabled: upfrontTurnstile,
-      mode: turnstileConfig.mode,
-      siteKey: turnstileConfig.siteKey,
-      token: null,
-      status: upfrontTurnstile ? 'loading' : 'disabled',
-      challenge: false
+      smsConsent: smsConsentBox(definition, steps, language),
+      turnstile: initialTurnstile(turnstileConfig, upfrontTurnstile),
+      result: null,
     };
   }
 
@@ -206,9 +191,8 @@ export function createFormSession(
       step: steps[next.stepIndex],
       isFirstStep: next.stepIndex === 0,
       isLastStep: next.stepIndex >= lastIndex,
-      progress:
-        next.status === 'submitted' ? 1 : steps.length > 0 ? next.stepIndex / steps.length : 0,
-      labels
+      progress: next.status === 'submitted' ? 1 : steps.length > 0 ? next.stepIndex / steps.length : 0,
+      labels,
     };
   }
 
@@ -221,15 +205,12 @@ export function createFormSession(
 
   const sessionError = (error: unknown) => toFormSessionError(error, copy);
 
-  function issueFor(
-    component: { id: string; type: string },
-    code: FormValidationCode
-  ): FormSessionIssue {
+  function issueFor(component: { id: string; type: string }, code: FormValidationCode): FormSessionIssue {
     return {
       componentId: component.id,
       componentType: component.type,
       code,
-      message: validationMessage({ code }, copy)
+      message: validationMessage({ code }, copy),
     };
   }
 
@@ -237,15 +218,13 @@ export function createFormSession(
     return Object.fromEntries(
       issues.map((issue) => [
         issue.componentId,
-        issueFor({ id: issue.componentId, type: issue.componentType }, issue.code)
+        issueFor({ id: issue.componentId, type: issue.componentType }, issue.code),
       ])
     );
   }
 
   function stepIndexOf(componentId: string): number {
-    const index = steps.findIndex((step) =>
-      step.components.some((component) => component.id === componentId)
-    );
+    const index = steps.findIndex((step) => step.components.some((component) => component.id === componentId));
     return index === -1 ? snapshot.stepIndex : index;
   }
 
@@ -280,7 +259,7 @@ export function createFormSession(
     if (!component) return undefined;
     const value = snapshot.values[component.id];
     if (typeof value !== 'string') return undefined;
-    const phone = normalizePhoneNumber(value, { defaultCountry: options.defaultCountry });
+    const phone = normalizePhoneNumber(value, { defaultCountry });
     return phone.status === 'valid' ? phone.e164 : undefined;
   }
 
@@ -305,13 +284,14 @@ export function createFormSession(
           spam: {
             honeypot: snapshot.honeypot.value,
             ...(token ? { turnstileToken: token } : {}),
-            ...(challengeSupported ? { challengeSupported: true } : {})
+            ...(challengeSupported ? { challengeSupported: true } : {}),
           },
           ...(options.utmParams ? { utmParams: options.utmParams } : {}),
           ...(options.consent ? { consent: options.consent } : {}),
+          ...smsConsentInput(definition, snapshot),
           ...(verifiedChallengeId && verificationPhone() === verifiedPhone
             ? { phoneVerification: { challengeId: verifiedChallengeId } }
-            : {})
+            : {}),
         },
         acquisitionTracking: options.acquisitionTracking,
         trackingCapture: options.trackingCapture,
@@ -321,7 +301,7 @@ export function createFormSession(
         fetchImpl: options.fetchImpl,
         storage: options.storage,
         maxAttempts: options.maxAttempts,
-        signal
+        signal,
       });
       return signal.aborted ? { kind: 'aborted' } : { kind: 'submitted', response };
     } catch (error) {
@@ -337,8 +317,8 @@ export function createFormSession(
         idempotencyKey: response.idempotencyKey,
         replayed: response.replayed,
         thankYou,
-        redirectUrl: redirectUrlFrom(definition.settings.thankYouPageUrl)
-      }
+        redirectUrl: redirectUrlFrom(definition.settings.thankYouPageUrl),
+      },
     });
   }
 
@@ -354,8 +334,8 @@ export function createFormSession(
         phoneVerification: verification({
           componentId: verificationComponent.id,
           status: 'idle',
-          phoneNumber: undefined
-        })
+          phoneNumber: undefined,
+        }),
       });
     }
     const missing = missingFieldIdsFromError(error).flatMap((id) => {
@@ -370,9 +350,9 @@ export function createFormSession(
         ? {
             issues: { ...snapshot.issues, ...Object.fromEntries(missing.map((issue) => [issue.componentId, issue])) },
             stepIndex: stepIndexOf(firstMissing.componentId),
-            focusComponentId: firstMissing.componentId
+            focusComponentId: firstMissing.componentId,
           }
-        : {})
+        : {}),
     });
   }
 
@@ -397,12 +377,26 @@ export function createFormSession(
    */
   function startChallenge(siteKey: string): Promise<boolean> {
     return new Promise<boolean>((resolve) => {
-      const run: ChallengeRun = { resolve, timer: undefined, mounted: false, busy: false, overlay: undefined, unmountOverlay: undefined };
+      const run: ChallengeRun = {
+        resolve,
+        timer: undefined,
+        mounted: false,
+        busy: false,
+        overlay: undefined,
+        unmountOverlay: undefined,
+      };
       challengeRun = run;
       run.timer = setTimeout(() => showChallengeOverlay(run), CHALLENGE_CONTAINER_WAIT_MS);
       update({
         status: 'submitting',
-        turnstile: { enabled: true, mode: turnstileConfig.mode, siteKey, token: null, status: 'loading', challenge: true }
+        turnstile: {
+          enabled: true,
+          mode: turnstileConfig.mode,
+          siteKey,
+          token: null,
+          status: 'loading',
+          challenge: true,
+        },
       });
     });
   }
@@ -428,7 +422,7 @@ export function createFormSession(
     run.unmountOverlay?.();
     run.overlay?.remove();
     if (challengeRun === run) challengeRun = undefined;
-    update({ turnstile: initialTurnstile() });
+    update({ turnstile: initialTurnstile(turnstileConfig, upfrontTurnstile) });
   }
 
   /** The challenge token arrived: resubmit with it. */
@@ -439,7 +433,10 @@ export function createFormSession(
     const outcome = await requestSubmit(true);
     run.busy = false;
     if (challengeRun !== run || outcome.kind === 'aborted') return;
-    if (outcome.kind === 'failed' && (errorCode(outcome.error) === 'ANTI_SPAM_INVALID' || challengeSiteKey(outcome.error))) {
+    if (
+      outcome.kind === 'failed' &&
+      (errorCode(outcome.error) === 'ANTI_SPAM_INVALID' || challengeSiteKey(outcome.error))
+    ) {
       // Turnstile refused the token: let the visitor solve a fresh check.
       mountedTurnstile?.reset();
       update({ turnstile: { ...snapshot.turnstile, token: null, status: 'loading' } });
@@ -488,12 +485,11 @@ export function createFormSession(
           update({ turnstile: { ...snapshot.turnstile, token, status: 'ready' } });
           void continueChallenge();
         },
-        onExpired: () =>
-          update({ turnstile: { ...snapshot.turnstile, token: null, status: 'loading' } }),
+        onExpired: () => update({ turnstile: { ...snapshot.turnstile, token: null, status: 'loading' } }),
         onError: () => {
           update({ turnstile: { ...snapshot.turnstile, token: null, status: 'error' } });
           void failChallenge();
-        }
+        },
       });
       mountedTurnstile = widget;
       return () => {
@@ -507,7 +503,7 @@ export function createFormSession(
       }
       update({
         turnstile: { ...snapshot.turnstile, status: 'error' },
-        error: sessionError(error)
+        error: sessionError(error),
       });
       return () => undefined;
     }
@@ -529,9 +525,9 @@ export function createFormSession(
           [verificationComponent.id]: issueFor(
             verificationComponent,
             snapshot.values[verificationComponent.id] ? 'INVALID_PHONE_NUMBER' : 'REQUIRED'
-          )
+          ),
         },
-        focusComponentId: verificationComponent.id
+        focusComponentId: verificationComponent.id,
       });
       return false;
     }
@@ -541,8 +537,8 @@ export function createFormSession(
       phoneVerification: verification({
         componentId: verificationComponent.id,
         status: 'sending',
-        error: null
-      })
+        error: null,
+      }),
     });
     try {
       const sent = await sendPhoneVerification({
@@ -551,12 +547,12 @@ export function createFormSession(
         getChallengeToken: options.getChallengeToken,
         formId: definition.formId,
         phoneNumber,
-        defaultCountry: options.defaultCountry,
+        defaultCountry,
         baseUrl: options.baseUrl,
         token: options.token,
         headers: options.headers,
         fetchImpl: options.fetchImpl,
-        signal
+        signal,
       });
       if (signal.aborted) return false;
       challenge = sent;
@@ -566,8 +562,8 @@ export function createFormSession(
           phoneNumber: sent.phoneNumber,
           expiresAt: sent.expiresAt,
           code: '',
-          error: null
-        })
+          error: null,
+        }),
       });
       return true;
     } catch (error) {
@@ -580,7 +576,7 @@ export function createFormSession(
         update({
           status: 'editing',
           error: pendingSubmit ? failure : snapshot.error,
-          phoneVerification: verification({ status: 'idle', error: failure })
+          phoneVerification: verification({ status: 'idle', error: failure }),
         });
       }
       return false;
@@ -606,14 +602,14 @@ export function createFormSession(
         token: options.token,
         headers: options.headers,
         fetchImpl: options.fetchImpl,
-        signal
+        signal,
       });
       if (signal.aborted) return false;
       verifiedPhone = result.phoneNumber;
       verifiedChallengeId = checkedChallengeId;
       challenge = undefined;
       update({
-        phoneVerification: verification({ status: 'verified', phoneNumber: result.phoneNumber, code: '' })
+        phoneVerification: verification({ status: 'verified', phoneNumber: result.phoneNumber, code: '' }),
       });
     } catch (error) {
       if (signal.aborted) return false;
@@ -637,8 +633,8 @@ export function createFormSession(
         phoneNumber: undefined,
         code: '',
         expiresAt: undefined,
-        error: null
-      })
+        error: null,
+      }),
     });
   }
 
@@ -650,7 +646,7 @@ export function createFormSession(
       update({
         issues: issueMap(issues),
         stepIndex: stepIndexOf(first.componentId),
-        focusComponentId: first.componentId
+        focusComponentId: first.componentId,
       });
       return false;
     }
@@ -664,7 +660,7 @@ export function createFormSession(
     if (verificationComponent && phone && phone !== verifiedPhone) {
       update({
         status: 'verifying',
-        phoneVerification: verification({ componentId: verificationComponent.id })
+        phoneVerification: verification({ componentId: verificationComponent.id }),
       });
       await sendCode();
       return false;
@@ -684,24 +680,21 @@ export function createFormSession(
       const patch: Partial<MutableState> = {
         values: nextValues,
         issues,
-        focusComponentId: undefined
+        focusComponentId: undefined,
       };
       const nextVerificationComponent = activeVerificationComponent(nextValues);
       if (nextVerificationComponent && snapshot.phoneVerification) {
         const componentChanged = snapshot.phoneVerification.componentId !== nextVerificationComponent.id;
         if (snapshot.phoneVerification.status === 'verified') {
           const nextValue = nextValues[nextVerificationComponent.id];
-          const phone =
-            typeof nextValue === 'string'
-              ? normalizePhoneNumber(nextValue, { defaultCountry: options.defaultCountry })
-              : undefined;
+          const phone = typeof nextValue === 'string' ? normalizePhoneNumber(nextValue, { defaultCountry }) : undefined;
           if (phone?.status !== 'valid' || phone.e164 !== verifiedPhone) {
             verifiedPhone = undefined;
             verifiedChallengeId = undefined;
             patch.phoneVerification = verification({
               componentId: nextVerificationComponent.id,
               status: 'idle',
-              phoneNumber: undefined
+              phoneNumber: undefined,
             });
           } else if (componentChanged) {
             patch.phoneVerification = verification({ componentId: nextVerificationComponent.id });
@@ -758,6 +751,7 @@ export function createFormSession(
     setHoneypot(value) {
       update({ honeypot: { ...snapshot.honeypot, value } });
     },
+    setSmsConsent: (ticked) => update({ smsConsent: snapshot.smsConsent && { ...snapshot.smsConsent, ticked } }),
     phoneVerification: {
       sendCode,
       setCode(code) {
@@ -765,7 +759,7 @@ export function createFormSession(
       },
       verify,
       resend: sendCode,
-      changeNumber
+      changeNumber,
     },
     turnstile: {
       mount: mountWidget,
@@ -778,7 +772,7 @@ export function createFormSession(
         if (!snapshot.turnstile.enabled) return;
         update({ turnstile: { ...snapshot.turnstile, token: null, status: 'error' } });
         void failChallenge();
-      }
+      },
     },
     message: resolve,
     marketingConsentText: () => marketingConsentText({ companyName, language }),
@@ -789,6 +783,6 @@ export function createFormSession(
       cancelChallenge();
       mountedTurnstile?.destroy();
       mountedTurnstile = undefined;
-    }
+    },
   };
 }

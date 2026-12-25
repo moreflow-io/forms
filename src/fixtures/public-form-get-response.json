@@ -15,6 +15,7 @@
     "accountSlug": "northwind",
     "companyName": "Northwind GmbH",
     "language": "de",
+    "phoneCountry": "DE",
     "version": {
       "id": "81000000-0000-4000-8000-000000000001",
       "version": 1,
@@ -130,6 +131,8 @@
     "accountSlug": "northwind",
     "companyName": "Northwind GmbH",
     "language": "de",
+    "phoneCountry": "DE",
+    "smsConsent": null,
     "version": {
       "id": "81000000-0000-4000-8000-000000000001",
       "version": 1,

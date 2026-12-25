@@ -1,14 +1,15 @@
-import { MoreflowFormError } from './error';
-import { experimentFromRender, pageVisitorKey, rememberFormExperiment, trackExposure } from './form-experiment';
 import {
   abortedErrorInit,
   fetchUnavailableInit,
   networkErrorInit,
   operationErrorInit,
-  validationErrorInit
-} from './internal/errors';
-import { readResponseBody, resolveBaseUrl, resolveFetch } from './internal/http';
-import { isRecord } from './internal/values';
+  validationErrorInit,
+} from '@moreflow/sdk-internal/errors';
+import { readResponseBody, resolveBaseUrl, resolveFetch } from '@moreflow/sdk-internal/http';
+import { isRecord } from '@moreflow/sdk-internal/values';
+import type { CountryCode } from 'libphonenumber-js';
+import { MoreflowFormError } from './error';
+import { experimentFromRender, pageVisitorKey, rememberFormExperiment, trackExposure } from './form-experiment';
 import type { JsonObject } from './json';
 import type { FormMessageLanguage } from './messages';
 
@@ -110,6 +111,9 @@ export type PublicFormAccountId = string & {
   readonly __domainId?: 'AccountId' | undefined;
 };
 
+/** Id of a stored submission. A plain string is accepted wherever it is expected. */
+export type PublicFormSubmissionId = string & { readonly __domainId?: 'FormEntryId' | undefined };
+
 /**
  * The published version's settings. The typed keys are read for you; every
  * other persisted setting passes through unchanged.
@@ -126,6 +130,23 @@ export type PublicFormSettings = JsonObject & {
    */
   thankYouPageUrl?: string;
 };
+
+export interface PublicFormSmsConsentText {
+  /** Send it back as `input.smsConsent.version` when the visitor ticks the box. */
+  version: string;
+  /** Show it unchanged: Moreflow stores exactly this text as evidence. */
+  text: string;
+  /** Labels of the links to `termsUrl` and `privacyUrl`. */
+  terms: string;
+  privacy: string;
+}
+
+/** The optional SMS consent checkbox of a seller in the US. Show it unticked at the phone field. */
+export interface PublicFormSmsConsent {
+  termsUrl: string;
+  privacyUrl: string;
+  texts: Record<FormMessageLanguage, PublicFormSmsConsentText>;
+}
 
 export interface PublicFormDefinition {
   formId: string;
@@ -144,6 +165,13 @@ export interface PublicFormDefinition {
    * submits in it unless you pass another `language`.
    */
   language?: FormMessageLanguage | undefined;
+  /**
+   * Country of the account that owns the form; phone numbers without a country code are read in it. `null` while the
+   * account has not confirmed its country, undefined when the server predates the field.
+   */
+  phoneCountry?: CountryCode | null | undefined;
+  /** Undefined for sellers outside the US, forms without a phone field, and servers that predate it. */
+  smsConsent?: PublicFormSmsConsent | undefined;
   /**
    * Render a text input with this name inside `<div hidden inert aria-hidden="true">` and submit its
    * value as `input.spam.honeypot`. Never render it off-screen: autofill fills focusable inputs named `website`.
@@ -177,7 +205,7 @@ export const PRESENTATIONAL_COMPONENT_TYPES: ReadonlySet<string> = new Set([
   'spacing',
   'image',
   'video',
-  'iframe'
+  'iframe',
 ]);
 
 /**
@@ -213,7 +241,7 @@ export const CONSENT_COMPONENT_TYPES: ReadonlySet<string> = new Set([
   'privacy_policy',
   'privacy_checkbox',
   'tracking_consent',
-  'marketing_consent'
+  'marketing_consent',
 ]);
 
 /**
@@ -225,7 +253,7 @@ export const CONSENT_COMPONENT_TYPES: ReadonlySet<string> = new Set([
  */
 export const DECLINABLE_CONSENT_COMPONENT_TYPES: ReadonlySet<string> = new Set([
   'tracking_consent',
-  'marketing_consent'
+  'marketing_consent',
 ]);
 
 export interface VisitorVisibilityOptions {
@@ -304,7 +332,7 @@ function normalizeComponent(value: unknown): PublicFormComponent | null {
     ...(value.verifyPhone === true ? { verifyPhone: true } : {}),
     importAs: stringValue(value.importAs),
     size: stringValue(value.size),
-    raw: jsonObject(value)
+    raw: jsonObject(value),
   };
 }
 
@@ -326,8 +354,8 @@ function normalizeThankYouContent(page: Record<string, unknown>): PublicFormThan
         id,
         type,
         props: isRecord(entry.props) ? jsonObject(entry.props) : undefined,
-        raw: jsonObject(entry)
-      }
+        raw: jsonObject(entry),
+      },
     ];
   });
 }
@@ -340,7 +368,7 @@ function normalizePage(value: unknown, index: number): PublicFormPage | null {
     title: stringValue(value.title),
     description: stringValue(value.description),
     order: typeof value.order === 'number' ? value.order : undefined,
-    raw: jsonObject(value)
+    raw: jsonObject(value),
   };
   if (value.type === 'thank_you') {
     return { ...base, type: 'thank_you', content: normalizeThankYouContent(value) };
@@ -407,8 +435,8 @@ function spamProtectionFrom(value: unknown): PublicFormSpamProtection {
   return {
     turnstile: {
       siteKey: stringValue(turnstile.siteKey) ?? '',
-      mode: mode === 'challenge' || mode === 'flag' || mode === 'require' ? mode : 'off'
-    }
+      mode: mode === 'challenge' || mode === 'flag' || mode === 'require' ? mode : 'off',
+    },
   };
 }
 
@@ -442,7 +470,7 @@ export function normalizePublicFormDefinition(
     recordConfig?.currentVersion,
     recordData,
     record,
-    root
+    root,
   ].filter((candidate): candidate is Record<string, unknown> => {
     return isRecord(candidate) && Array.isArray(candidate.pages);
   });
@@ -453,7 +481,7 @@ export function normalizePublicFormDefinition(
       message: 'The public form response does not contain any form pages.',
       code: 'INVALID_FORM_DEFINITION',
       retryable: false,
-      responseBody: body
+      responseBody: body,
     });
   }
 
@@ -461,17 +489,13 @@ export function normalizePublicFormDefinition(
     .map((page, index) => normalizePage(page, index))
     .filter((page) => page !== null);
 
-  const formId =
-    stringValue(root.id) ??
-    stringValue(selected.formId) ??
-    stringValue(record?.id) ??
-    options.formId;
+  const formId = stringValue(root.id) ?? stringValue(selected.formId) ?? stringValue(record?.id) ?? options.formId;
   if (!formId) {
     throw new MoreflowFormError({
       message: 'The public form response does not identify the form.',
       code: 'INVALID_FORM_DEFINITION',
       retryable: false,
-      responseBody: body
+      responseBody: body,
     });
   }
 
@@ -486,6 +510,8 @@ export function normalizePublicFormDefinition(
     name: stringValue(root.name) ?? stringValue(recordData?.name) ?? stringValue(selected.name),
     companyName: stringValue(root.companyName)?.trim(),
     language: languageFrom(root.language),
+    phoneCountry: phoneCountryFrom(root.phoneCountry),
+    ...smsConsentFrom(root.smsConsent),
     honeypotField: stringValue(root.honeypotField) ?? 'website',
     spamProtection: spamProtectionFrom(root.spamProtection),
     versionId: stringValue(selected.id) === formId ? undefined : stringValue(selected.id),
@@ -493,7 +519,7 @@ export function normalizePublicFormDefinition(
     publishedAt: stringValue(selected.publishedAt),
     settings: settingsFrom(selected.settings),
     pages,
-    fieldMatching: fieldMatchingFrom(selected, root, recordData, record)
+    fieldMatching: fieldMatchingFrom(selected, root, recordData, record),
   };
 }
 
@@ -541,13 +567,11 @@ export async function getPublicForm(options: GetPublicFormOptions): Promise<Publ
     response = await fetchImpl(url, {
       method: 'GET',
       headers,
-      ...(options.signal ? { signal: options.signal } : {})
+      ...(options.signal ? { signal: options.signal } : {}),
     });
   } catch (error) {
     if (options.signal?.aborted) {
-      throw new MoreflowFormError(
-        abortedErrorInit('Loading the Moreflow form was aborted.', options.signal)
-      );
+      throw new MoreflowFormError(abortedErrorInit('Loading the Moreflow form was aborted.', options.signal));
     }
     throw new MoreflowFormError(
       networkErrorInit('The Moreflow form could not be loaded before a response was received.', error)
@@ -560,7 +584,7 @@ export async function getPublicForm(options: GetPublicFormOptions): Promise<Publ
       operationErrorInit({
         responseBody: body,
         status: response.status,
-        fallbackMessage: 'The Moreflow form could not be loaded'
+        fallbackMessage: 'The Moreflow form could not be loaded',
       })
     );
   }
@@ -596,12 +620,31 @@ export function partitionFormPages(
       .filter((page): page is PublicFormRegularPage => page.type === 'regular')
       .map((page) => ({
         ...page,
-        components: page.components.filter((component) =>
-          isComponentVisibleToVisitors(component, options)
-        )
+        components: page.components.filter((component) => isComponentVisibleToVisitors(component, options)),
       })),
-    thankYou: definition.pages.find((page) => page.type === 'thank_you')
+    thankYou: definition.pages.find((page) => page.type === 'thank_you'),
   };
+}
+
+/** The server only sends countries with phone rules. libphonenumber cannot check it here: the widget loads it later. */
+function smsConsentTextFrom(value: unknown): PublicFormSmsConsentText | undefined {
+  if (!isRecord(value)) return undefined;
+  const [version, text, terms, privacy] = [value.version, value.text, value.terms, value.privacy].map(stringValue);
+  return version && text && terms && privacy ? { version, text, terms, privacy } : undefined;
+}
+
+function smsConsentFrom(value: unknown): Pick<PublicFormDefinition, 'smsConsent'> {
+  if (!isRecord(value) || !isRecord(value.texts)) return {};
+  const termsUrl = stringValue(value.termsUrl);
+  const privacyUrl = stringValue(value.privacyUrl);
+  const de = smsConsentTextFrom(value.texts.de);
+  const en = smsConsentTextFrom(value.texts.en);
+  return termsUrl && privacyUrl && de && en ? { smsConsent: { termsUrl, privacyUrl, texts: { de, en } } } : {};
+}
+
+function phoneCountryFrom(value: unknown): CountryCode | null | undefined {
+  if (value === null) return null;
+  return typeof value === 'string' && /^[A-Z]{2}$/.test(value) ? (value as CountryCode) : undefined;
 }
 
 /**
@@ -632,9 +675,7 @@ export function formInputComponents(
  * entered number and submit the verified E.164 value — the submission endpoint
  * does not enforce verification for you.
  */
-export function phoneVerificationComponents(
-  definition: PublicFormDefinition
-): PublicFormComponent[] {
+export function phoneVerificationComponents(definition: PublicFormDefinition): PublicFormComponent[] {
   return formInputComponents(definition).filter(
     (component) => PHONE_COMPONENT_TYPES.has(component.type) && component.verifyPhone === true
   );

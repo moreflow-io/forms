@@ -1,6 +1,99 @@
 # `@moreflow/forms`
 
-Headless browser helpers for custom moreflow forms. The default API contains no UI,
+Show a published moreflow form on any website.
+
+- **Start with the ready-made form.** `<moreflow-form>` for HTML, WordPress, Webflow and
+  Framer, or `<MoreflowForm />` for React and Next.js. It always shows the latest published
+  version, so editing the form in moreflow updates your website.
+- **Build your own interface** with the headless helpers when you need full control over the markup.
+
+## Embed the ready-made form
+
+First publish the form and add your domain to its allowed websites (see [Setup](#setup)).
+The form id is in the form's **Embed** tab.
+
+### HTML, WordPress, Webflow and Framer
+
+Paste these two lines where the form belongs. No installation is needed.
+
+```html
+<script src="https://api.moreflow.io/public/sdk/forms/widget.js" defer></script>
+<moreflow-form form-id="00000000-0000-4000-8000-000000000001"></moreflow-form>
+```
+
+### React and Next.js
+
+```bash
+npm install @moreflow/forms
+```
+
+```tsx
+import { MoreflowForm } from '@moreflow/forms/react';
+
+export function ContactForm() {
+  return <MoreflowForm formId="00000000-0000-4000-8000-000000000001" />;
+}
+```
+
+With another bundler, call `defineMoreflowFormElement()` or
+`mountMoreflowForm(element, { formId })` from `@moreflow/forms/widget`.
+
+The form handles steps, validation, consent boxes, spam checks, SMS phone verification
+and the thank-you page. Like the hosted form, it leaves out video and iframe blocks.
+
+### Options
+
+| Attribute | React prop | Meaning |
+| --- | --- | --- |
+| `form-id` | `formId` | The published form. Required. |
+| `locale` | `locale` | `de` or `en`. Defaults to the form's language. |
+| `formality` | `formality` | German copy with `informal` (du, the default) or `formal` (Sie). |
+| `theme` | `theme` | `light`, `dark` or `auto`. Defaults to the form's setting. |
+| `privacy-url` | `privacyUrl` | Links your privacy policy below the privacy checkbox. |
+| `default-country` | `defaultCountry` | Country for phone numbers typed without a country code. Defaults to the country of the account that owns the form. |
+| `acquisition-tracking` | `acquisitionTracking` | Set it only after the visitor agreed in your consent banner. In code, pass a function that returns the current answer. |
+| | `initialValues` | Values by field id, for prefilled and hidden fields. |
+
+### Events
+
+| Event | React prop | Detail |
+| --- | --- | --- |
+| `moreflow:form-ready` | `onReady` | `formId` |
+| `moreflow:form-step` | `onStep` | `formId`, `stepIndex`, `stepCount` |
+| `moreflow:form-submitted` | `onSubmitted` | `formId`, `submissionId`, `redirectUrl` |
+| `moreflow:form-error` | `onError` | `formId`, `code`, `message` |
+
+A form with a thank-you URL sends the visitor there. Call `event.preventDefault()` on
+`moreflow:form-submitted` to stay on the page:
+
+```js
+document.querySelector('moreflow-form').addEventListener('moreflow:form-submitted', (event) => {
+  event.preventDefault();
+  console.log(event.detail.submissionId);
+});
+```
+
+### Match your design
+
+The form uses your page's font and the color, corners and text size from its moreflow
+settings. Override them with CSS:
+
+```css
+moreflow-form {
+  --mf-form-accent: #16a34a;
+  --mf-form-accent-text: #ffffff;
+  --mf-form-radius: 12px;
+}
+```
+
+Also available: `--mf-form-bg`, `--mf-form-text`, `--mf-form-muted`, `--mf-form-border`,
+`--mf-form-field-bg`, `--mf-form-danger` and `--mf-form-font`.
+
+Complete pages to copy are in [`examples`](examples).
+
+## Headless helpers
+
+The headless API contains no UI,
 React, styles, or form rendering: it loads the published definition in one canonical
 shape, validates entered values with the same rules the hosted form uses, prepares
 and submits payloads idempotently, and resolves moreflow's default labels.
@@ -9,10 +102,6 @@ form needs only presentation code, and the optional `@moreflow/forms/react` entr
 it in a `useMoreflowForm` hook. The only optional rendering helper is `mountTurnstile`,
 a deliberately narrow browser mount for the public site key discovered from a moreflow
 form definition.
-
-```bash
-npm install @moreflow/forms
-```
 
 The other public SDKs, the agent plugins, and the HTTP API are listed in the
 [moreflow SDK overview](https://docs.moreflow.io/api/sdks).
@@ -35,9 +124,9 @@ The other public SDKs, the agent plugins, and the HTTP API are listed in the
 > behalf, where the token stays on your server; [`@moreflow/api`](https://github.com/moreflow-io/api#readme)
 > is the server-only client for the rest of the API.
 
-## Script-tag platforms
+## Headless helpers with a script tag
 
-For HTML, WordPress, Webflow, Wix, and other pages without a JavaScript bundler, load the browser build before the script that uses it:
+To build your own form interface on a page without a JavaScript bundler, load the headless browser build before the script that uses it:
 
 ```html
 <script src="https://api.moreflow.io/public/sdk/forms/browser.js"></script>
@@ -62,7 +151,7 @@ For HTML, WordPress, Webflow, Wix, and other pages without a JavaScript bundler,
 
 `window.MoreflowForms` exposes the same runtime API as the ESM package. The browser build is a classic, self-contained IIFE: it includes phone-number parsing and the default label catalogs and does not need import maps, a bundler, or a second script.
 
-The moreflow API serves this build itself, so your visitors' browsers contact only moreflow and no public CDN. It always matches the API it talks to, and browsers cache it for an hour. The IIFE is the full bundle (about 44 KB gzip).
+The moreflow API serves this build itself, so your visitors' browsers contact only moreflow and no public CDN. It always matches the API it talks to, and browsers cache it for an hour. The IIFE is the full bundle (about 58 KB compressed, most of it phone number data).
 
 The host page's Content Security Policy must allow the API for scripts and requests, for example `script-src 'self' https://api.moreflow.io; connect-src 'self' https://api.moreflow.io`. Whether a browser origin may load or submit the form is decided by the form's allowed domains (see [Setup](#setup)). The browser calls `https://api.moreflow.io` directly: loading the definition, submissions, and phone verification all answer CORS requests from any site, including the preflight the browser sends before a JSON request, and the allowed-domain check then runs on the real request.
 
@@ -950,7 +1039,7 @@ Every helper throws `MoreflowFormError`. Its `FormErrorCode` includes `VALIDATIO
 
 A `VALIDATION_ERROR` submission lists missing required fields in `details.missingFieldIds`; `missingFieldIdsFromError(error)` reads them.
 
-`formErrorMessage(error, { language, formality, messages })` returns visitor-facing copy for the error's code in German ("du" by default, "Sie" with `formality: 'formal'`) or English, never the server's English developer message: every `FormErrorCode` has copy, `messages.errors` overrides it, and unknown codes fall back to a rate-limit, connection or generic text (or your `fallback`). Called with a string or nothing as the second argument, it keeps returning the raw server text, as before:
+`formErrorMessage(error, { language, formality, messages })` returns visitor-facing copy for the error's code in German ("du" by default, "Sie" with `formality: 'formal'`) or English, never the server's English developer message: every `FormErrorCode` has copy, `messages.errors` overrides it, and unknown codes fall back to a rate-limit, connection or generic text (or your `fallback`). A `VALIDATION_ERROR` that refuses the SMS proof (`details.phoneVerification`) gets the copy for `INVALID_VERIFICATION_PROOF`, `VERIFICATION_PROOF_REPLAYED` or `VERIFICATION_PROOF_EXPIRED`. Called with a string or nothing as the second argument, it keeps returning the raw server text, as before:
 
 ```ts
 import {
@@ -998,7 +1087,7 @@ try {
 
 ## Split phone inputs
 
-`normalizePhoneNumber` parses with `DEFAULT_PHONE_COUNTRY` (`'DE'`) when the input has no international prefix; pass `{ defaultCountry }` to change it. The whole input must be a single phone number — numbers embedded inside prose are rejected as `invalid`.
+`normalizePhoneNumber` parses with `DEFAULT_PHONE_COUNTRY` (`'DE'`) when the input has no international prefix; pass `{ defaultCountry }` (for example `definition.phoneCountry`) whenever your visitors are elsewhere, or a local number is read as somebody else's German number. `defaultCountry: null` accepts only numbers with `+` or `00` and German mobile numbers. Form sessions use `definition.phoneCountry` themselves. The whole input must be a single phone number — numbers embedded inside prose are rejected as `invalid`.
 
 For a country-selector + number UI, use `describePhoneInput`/`composePhoneNumber` instead of hand-rolled dial-code tables — they handle `+`/`00` prefixes, trunk zeros, and country detection through libphonenumber:
 

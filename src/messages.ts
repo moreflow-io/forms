@@ -2,7 +2,7 @@
  * Default de/en copy for the `forms.*` message keys that Moreflow persists in
  * published form definitions (labels, placeholders, privacy texts, button
  * texts). Generated from the Moreflow message catalogs — do not edit values by
- * hand; regenerate them from `messages/de.json` and `messages/en.json`.
+ * hand; regenerate them from `messages/*.de.json` and `messages/*.en.json`.
  */
 
 export type FormMessageLanguage = 'de' | 'en';
@@ -85,7 +85,7 @@ const catalogDe: Record<string, string> = {
   forms_types_tracking_consent: 'E-Mail-Tracking-Einwilligung',
   forms_types_video: 'Video',
   public_marketing_consent_label:
-    'Ich möchte Neuigkeiten und Angebote von {companyName} per E-Mail erhalten. Diese Einwilligung kann ich jederzeit widerrufen.'
+    'Ich möchte Neuigkeiten und Angebote von {companyName} per E-Mail erhalten. Diese Einwilligung kann ich jederzeit widerrufen.',
 };
 
 const catalogEn: Record<string, string> = {
@@ -138,8 +138,7 @@ const catalogEn: Record<string, string> = {
   forms_settings_back_to_form: 'Back to form',
   forms_settings_continue_button: 'Continue',
   forms_settings_submit_button: 'Submit',
-  forms_settings_tags_description:
-    'Select tags to automatically add to the contact when the form is submitted.',
+  forms_settings_tags_description: 'Select tags to automatically add to the contact when the form is submitted.',
   forms_settings_tags_title: 'Tags',
   forms_types_address: 'Address',
   forms_types_company: 'Company',
@@ -164,7 +163,7 @@ const catalogEn: Record<string, string> = {
   forms_types_tracking_consent: 'Email tracking consent',
   forms_types_video: 'Video',
   public_marketing_consent_label:
-    'I would like to receive news and offers from {companyName} by email. I can withdraw this consent at any time.'
+    'I would like to receive news and offers from {companyName} by email. I can withdraw this consent at any time.',
 };
 
 /**
@@ -172,11 +171,9 @@ const catalogEn: Record<string, string> = {
  * `public_marketing_consent_label` is not a persisted `forms.*` key; render it
  * with {@link marketingConsentText}.
  */
-export const formMessageCatalogs: Readonly<
-  Record<FormMessageLanguage, Readonly<Record<string, string>>>
-> = {
+export const formMessageCatalogs: Readonly<Record<FormMessageLanguage, Readonly<Record<string, string>>>> = {
   de: catalogDe,
-  en: catalogEn
+  en: catalogEn,
 };
 
 const FORM_MESSAGE_KEY_PATTERN = /^forms\.(defaults|types|settings|privacy)\./u;
@@ -252,10 +249,7 @@ function interpolate(message: string, params: Record<string, string | number> | 
  * (falling back to the other language before giving up), literal text passes
  * through unchanged. Safe to call on every label a form definition provides.
  */
-export function resolveFormMessage(
-  value: string | null | undefined,
-  options: ResolveFormMessageOptions = {}
-): string {
+export function resolveFormMessage(value: string | null | undefined, options: ResolveFormMessageOptions = {}): string {
   if (typeof value !== 'string' || !value) return '';
   if (!isFormMessageKey(value)) return value;
 

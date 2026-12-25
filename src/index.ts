@@ -1,3 +1,4 @@
+import type { AcquisitionTrackingSetting } from '@moreflow/sdk-internal/acquisition-tracking';
 import {
   captureAcquisitionTracking,
   clearAcquisitionTracking,
@@ -5,16 +6,16 @@ import {
   createMemoryStorage,
   guardStorage,
   resolveStorage,
-  trackingKeys
+  trackingKeys,
 } from '@moreflow/tracking';
-import type { AcquisitionTrackingSetting } from './internal/acquisition-tracking';
 
+export { isMoreflowError } from '@moreflow/sdk-internal/errors';
 export type {
   AcquisitionTracking,
   AcquisitionTrackingConfig,
   StorageLike,
   TrackingCaptureOptions,
-  TrackingKey
+  TrackingKey,
 } from '@moreflow/tracking';
 export type { CreateFormsClientOptions, FormsClient } from './client';
 export { createFormsClient } from './client';
@@ -22,8 +23,11 @@ export type {
   GetPublicFormOptions,
   PartitionedFormPages,
   PublicFormAccountId,
+  PublicFormSubmissionId,
   PublicFormComponent,
   PublicFormDefinition,
+  PublicFormSmsConsent,
+  PublicFormSmsConsentText,
   PublicFormFieldMatch,
   PublicFormOption,
   PublicFormPage,
@@ -33,7 +37,7 @@ export type {
   PublicFormThankYouItem,
   PublicFormThankYouPage,
   PublicFormTurnstileProtection,
-  VisitorVisibilityOptions
+  VisitorVisibilityOptions,
 } from './definition';
 export {
   CONSENT_COMPONENT_TYPES,
@@ -45,25 +49,24 @@ export {
   isComponentVisibleToVisitors,
   normalizePublicFormDefinition,
   PHONE_COMPONENT_TYPES,
-  PRESENTATIONAL_COMPONENT_TYPES, 
+  PRESENTATIONAL_COMPONENT_TYPES,
   partitionFormPages,
   phoneVerificationComponents,
-  phoneVerificationRequired
+  phoneVerificationRequired,
 } from './definition';
 export type {
   FormErrorCode,
   FormErrorMessageOptions,
   MoreflowClientErrorCode,
-  MoreflowErrorRecovery
+  MoreflowErrorRecovery,
 } from './error';
 export {
   formErrorMessage,
   MoreflowFormError,
   missingFieldIdsFromError,
   serverErrorCode,
-  serverErrorMessage
+  serverErrorMessage,
 } from './error';
-export { isMoreflowError } from './internal/errors';
 export type { JsonObject, JsonPrimitive, JsonValue } from './json';
 export type {
   FormCopyOptions,
@@ -71,7 +74,7 @@ export type {
   FormMessageLanguage,
   FormMessageOverrides,
   MarketingConsentTextOptions,
-  ResolveFormMessageOptions
+  ResolveFormMessageOptions,
 } from './messages';
 export {
   FORM_MESSAGE_LANGUAGES,
@@ -79,7 +82,7 @@ export {
   formMessageId,
   isFormMessageKey,
   marketingConsentText,
-  resolveFormMessage
+  resolveFormMessage,
 } from './messages';
 export type { NormalizedPhoneNumber, NormalizePhoneNumberOptions, PhoneInputParts } from './phone';
 export {
@@ -88,14 +91,14 @@ export {
   DEFAULT_PHONE_COUNTRY,
   describePhoneInput,
   normalizePhoneNumber,
-  normalizePhoneToE164
+  normalizePhoneToE164,
 } from './phone';
 export type {
   CheckPhoneVerificationOptions,
   PhoneVerificationBotChallengeOptions,
   PhoneVerificationChallenge,
   PhoneVerificationRequestOptions,
-  PhoneVerificationResult
+  PhoneVerificationResult,
 } from './phone-verification';
 export { checkPhoneVerification, sendPhoneVerification } from './phone-verification';
 export type {
@@ -106,10 +109,11 @@ export type {
   FormSessionPhoneVerification,
   FormSessionPhoneVerificationActions,
   FormSessionResult,
+  FormSessionSmsConsent,
   FormSessionSnapshot,
   FormSessionStatus,
   FormSessionTurnstile,
-  FormSessionTurnstileActions
+  FormSessionTurnstileActions,
 } from './session';
 export { createFormSession } from './session';
 export type {
@@ -118,14 +122,14 @@ export type {
   PublicFormSubmissionInput,
   PublicFormTracking,
   SubmitWithRetryOptions,
-  SubmitWithRetryResult
+  SubmitWithRetryResult,
 } from './submission';
 export {
   createIdempotencyKey,
   createIdempotencyStore,
   fingerprintPayload,
   serializeForFingerprint,
-  submitWithRetry
+  submitWithRetry,
 } from './submission';
 export type { MountedTurnstile, TurnstileMountOptions } from './turnstile';
 export { mountTurnstile } from './turnstile';
@@ -134,7 +138,7 @@ export {
   prepareSubmissionData,
   validateComponentValue,
   validateFormPage,
-  validateFormValues
+  validateFormValues,
 } from './validation';
 export type { ValidationMessageOptions } from './validation-messages';
 export { validationMessage } from './validation-messages';
@@ -146,5 +150,5 @@ export {
   createMemoryStorage,
   guardStorage,
   resolveStorage,
-  trackingKeys
+  trackingKeys,
 };

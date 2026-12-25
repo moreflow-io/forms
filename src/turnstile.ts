@@ -1,8 +1,9 @@
+import { validationErrorInit } from '@moreflow/sdk-internal/errors';
 import { MoreflowFormError } from './error';
-import { validationErrorInit } from './internal/errors';
 
-const TURNSTILE_SCRIPT_URL =
-  'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+const TURNSTILE_SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+const TURNSTILE_SCRIPT_STATE_ATTR = 'data-moreflow-turnstile';
+const TURNSTILE_LOAD_TIMEOUT_MS = 15_000;
 
 export type TurnstileMountOptions = {
   siteKey: string;
@@ -45,29 +46,58 @@ function loadTurnstileScript() {
 
   scriptPromise = new Promise<TurnstileApi>((resolve, reject) => {
     const existing = document.querySelector<HTMLScriptElement>(
-      `script[src="${TURNSTILE_SCRIPT_URL}"]`
+      `script[src="${TURNSTILE_SCRIPT_URL}"][${TURNSTILE_SCRIPT_STATE_ATTR}="pending"]`
     );
+    const owned = !existing;
     const script = existing ?? document.createElement('script');
-    const complete = () => {
-      const api = currentTurnstile();
-      if (api) resolve(api);
-      else {
-        scriptPromise = undefined;
-        reject(turnstileUnavailable('Turnstile loaded without its browser API.', true));
-      }
+    let settled = false;
+
+    const cleanup = () => {
+      clearTimeout(timeoutId);
+      script.removeEventListener('load', onLoad);
+      script.removeEventListener('error', onError);
     };
-    script.addEventListener('load', complete, { once: true });
-    script.addEventListener(
-      'error',
-      () => {
-        scriptPromise = undefined;
-        reject(turnstileUnavailable('Turnstile browser script could not be loaded.', true));
-      },
-      { once: true }
-    );
-    if (!existing) {
+
+    const succeed = (api: TurnstileApi) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (owned) script.setAttribute(TURNSTILE_SCRIPT_STATE_ATTR, 'loaded');
+      scriptPromise = undefined;
+      resolve(api);
+    };
+
+    const fail = (message: string) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (owned) script.remove();
+      scriptPromise = undefined;
+      reject(turnstileUnavailable(message, true));
+    };
+
+    const onLoad = () => {
+      const api = currentTurnstile();
+      if (api) succeed(api);
+      else fail('Turnstile loaded without its browser API.');
+    };
+
+    const onError = () => {
+      fail('Turnstile browser script could not be loaded.');
+    };
+
+    const timeoutId = setTimeout(() => {
+      const api = currentTurnstile();
+      if (api) succeed(api);
+      else fail('Turnstile browser script timed out while loading.');
+    }, TURNSTILE_LOAD_TIMEOUT_MS);
+
+    script.addEventListener('load', onLoad, { once: true });
+    script.addEventListener('error', onError, { once: true });
+    if (owned) {
       script.src = TURNSTILE_SCRIPT_URL;
       script.async = true;
+      script.setAttribute(TURNSTILE_SCRIPT_STATE_ATTR, 'pending');
       document.head.append(script);
     }
   });
@@ -96,7 +126,7 @@ export async function mountTurnstile(
     'response-field': false,
     callback: options.onToken,
     'expired-callback': options.onExpired,
-    'error-callback': options.onError
+    'error-callback': options.onError,
   });
   let destroyed = false;
   return {
@@ -107,6 +137,6 @@ export async function mountTurnstile(
       if (destroyed) return;
       destroyed = true;
       api.remove(widgetId);
-    }
+    },
   };
 }

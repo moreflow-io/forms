@@ -6,6 +6,8 @@ export interface LocalizedFormErrorOptions extends FormCopyOptions {
 /**
  * The visitor-facing text for a failure: the `messages.errors` override for
  * its code, else the package copy for the code, else a connection hint for
- * retryable failures, else `fallback`.
+ * retryable failures, else `fallback`. A refused SMS proof uses the copy and the
+ * override of its `VERIFICATION_PROOF_*` code; a `VALIDATION_ERROR` override
+ * still applies when that code has none.
  */
 export declare function localizedFormErrorMessage(error: unknown, options?: LocalizedFormErrorOptions): string;

@@ -1,3 +1,4 @@
+import type { CountryCode } from 'libphonenumber-js';
 import type { JsonObject } from './json';
 import type { FormMessageLanguage } from './messages';
 export interface PublicFormOption {
@@ -87,6 +88,10 @@ export type PublicFormAccountId = string & {
     readonly __tableName: 'accounts';
     readonly __domainId?: 'AccountId' | undefined;
 };
+/** Id of a stored submission. A plain string is accepted wherever it is expected. */
+export type PublicFormSubmissionId = string & {
+    readonly __domainId?: 'FormEntryId' | undefined;
+};
 /**
  * The published version's settings. The typed keys are read for you; every
  * other persisted setting passes through unchanged.
@@ -103,6 +108,21 @@ export type PublicFormSettings = JsonObject & {
      */
     thankYouPageUrl?: string;
 };
+export interface PublicFormSmsConsentText {
+    /** Send it back as `input.smsConsent.version` when the visitor ticks the box. */
+    version: string;
+    /** Show it unchanged: Moreflow stores exactly this text as evidence. */
+    text: string;
+    /** Labels of the links to `termsUrl` and `privacyUrl`. */
+    terms: string;
+    privacy: string;
+}
+/** The optional SMS consent checkbox of a seller in the US. Show it unticked at the phone field. */
+export interface PublicFormSmsConsent {
+    termsUrl: string;
+    privacyUrl: string;
+    texts: Record<FormMessageLanguage, PublicFormSmsConsentText>;
+}
 export interface PublicFormDefinition {
     formId: string;
     accountId?: PublicFormAccountId | undefined;
@@ -120,6 +140,13 @@ export interface PublicFormDefinition {
      * submits in it unless you pass another `language`.
      */
     language?: FormMessageLanguage | undefined;
+    /**
+     * Country of the account that owns the form; phone numbers without a country code are read in it. `null` while the
+     * account has not confirmed its country, undefined when the server predates the field.
+     */
+    phoneCountry?: CountryCode | null | undefined;
+    /** Undefined for sellers outside the US, forms without a phone field, and servers that predate it. */
+    smsConsent?: PublicFormSmsConsent | undefined;
     /**
      * Render a text input with this name inside `<div hidden inert aria-hidden="true">` and submit its
      * value as `input.spam.honeypot`. Never render it off-screen: autofill fills focusable inputs named `website`.

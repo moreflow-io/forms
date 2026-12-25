@@ -1,18 +1,18 @@
-import type { CountryCode } from 'libphonenumber-js';
-import { MoreflowFormError } from './error';
 import {
   abortedErrorInit,
   fetchUnavailableInit,
   networkErrorInit,
   operationErrorInit,
-  validationErrorInit
-} from './internal/errors';
-import { readResponseBody, resolveBaseUrl, resolveFetch } from './internal/http';
+  validationErrorInit,
+} from '@moreflow/sdk-internal/errors';
+import { readResponseBody, resolveBaseUrl, resolveFetch } from '@moreflow/sdk-internal/http';
 import {
   createOperationChallengeSession,
-  type OperationChallengeOptions
-} from './internal/operation-challenge';
-import { isRecord } from './internal/values';
+  type OperationChallengeOptions,
+} from '@moreflow/sdk-internal/operation-challenge';
+import { isRecord } from '@moreflow/sdk-internal/values';
+import type { CountryCode } from 'libphonenumber-js';
+import { MoreflowFormError } from './error';
 import { normalizePhoneNumber } from './phone';
 
 /** Proof comes from the API-hosted frame; form submission widgets remain independent. */
@@ -22,7 +22,7 @@ export interface PhoneVerificationRequestOptions extends PhoneVerificationBotCha
   formId: string;
   /** Raw phone input; normalized to E.164 with `defaultCountry` before sending. */
   phoneNumber: string;
-  defaultCountry?: CountryCode | undefined;
+  defaultCountry?: CountryCode | null | undefined;
   /**
    * The Moreflow API origin. Defaults to `https://api.moreflow.io`; pass `''`
    * to call your page's own origin behind a same-origin proxy.
@@ -55,7 +55,7 @@ export interface PhoneVerificationResult {
 
 function normalizedVerificationPhone(options: PhoneVerificationRequestOptions): string {
   const phone = normalizePhoneNumber(options.phoneNumber, {
-    defaultCountry: options.defaultCountry
+    defaultCountry: options.defaultCountry,
   });
   if (phone.status !== 'valid') {
     throw new MoreflowFormError({
@@ -64,7 +64,7 @@ function normalizedVerificationPhone(options: PhoneVerificationRequestOptions): 
           ? 'A phone number is required for verification.'
           : 'The phone number is not a valid phone number.',
       code: 'INVALID_PHONE_NUMBER',
-      retryable: false
+      retryable: false,
     });
   }
   return phone.e164;
@@ -98,17 +98,13 @@ async function phoneVerificationRequest(
         method,
         headers: attemptHeaders,
         body: JSON.stringify(body),
-        ...(options.signal ? { signal: options.signal } : {})
+        ...(options.signal ? { signal: options.signal } : {}),
       });
     } catch (error) {
       if (options.signal?.aborted) {
-        throw new MoreflowFormError(
-          abortedErrorInit(`${failureMessage}: aborted.`, options.signal)
-        );
+        throw new MoreflowFormError(abortedErrorInit(`${failureMessage}: aborted.`, options.signal));
       }
-      throw new MoreflowFormError(
-        networkErrorInit(`${failureMessage} before a response was received.`, error)
-      );
+      throw new MoreflowFormError(networkErrorInit(`${failureMessage} before a response was received.`, error));
     }
 
     const responseBody = await readResponseBody(response);
@@ -117,7 +113,7 @@ async function phoneVerificationRequest(
         operationErrorInit({
           responseBody,
           status: response.status,
-          fallbackMessage: failureMessage
+          fallbackMessage: failureMessage,
         })
       );
     }
@@ -126,18 +122,17 @@ async function phoneVerificationRequest(
   if (method === 'POST') return send();
   const challenge = createOperationChallengeSession(options, {
     fetchImpl,
-    aborted: (signal) =>
-      new MoreflowFormError(abortedErrorInit(`${failureMessage}: aborted.`, signal)),
+    aborted: (signal) => new MoreflowFormError(abortedErrorInit(`${failureMessage}: aborted.`, signal)),
     unavailable: () =>
       new MoreflowFormError({
         code: 'TURNSTILE_UNAVAILABLE',
         message: 'Bot verification is temporarily unavailable.',
-        retryable: true
-      })
+        retryable: true,
+      }),
   });
   return challenge.run('PUT /forms/$formId/phone-verification', {
     signal: options.signal,
-    send
+    send,
   });
 }
 
@@ -159,20 +154,19 @@ export async function sendPhoneVerification(
     { phoneNumber },
     'Moreflow phone verification could not be started'
   );
-  const challengeId =
-    isRecord(body) && typeof body.challengeId === 'string' ? body.challengeId : '';
+  const challengeId = isRecord(body) && typeof body.challengeId === 'string' ? body.challengeId : '';
   if (!challengeId) {
     throw new MoreflowFormError({
       message: 'Moreflow phone verification did not return a challenge id.',
       code: 'INVALID_RESPONSE',
       retryable: false,
-      responseBody: body
+      responseBody: body,
     });
   }
   return {
     challengeId,
     phoneNumber,
-    ...(isRecord(body) && typeof body.expiresAt === 'string' ? { expiresAt: body.expiresAt } : {})
+    ...(isRecord(body) && typeof body.expiresAt === 'string' ? { expiresAt: body.expiresAt } : {}),
   };
 }
 
@@ -183,16 +177,14 @@ export async function sendPhoneVerification(
  * or `VERIFICATION_PROOF_REPLAYED` (start a new challenge with
  * {@link sendPhoneVerification}).
  */
-export async function checkPhoneVerification(
-  options: CheckPhoneVerificationOptions
-): Promise<PhoneVerificationResult> {
+export async function checkPhoneVerification(options: CheckPhoneVerificationOptions): Promise<PhoneVerificationResult> {
   const phoneNumber = normalizedVerificationPhone(options);
   const code = options.code.trim();
   if (!code) {
     throw new MoreflowFormError({
       message: 'A verification code is required.',
       code: 'INVALID_VERIFICATION_CODE',
-      retryable: false
+      retryable: false,
     });
   }
   await phoneVerificationRequest(

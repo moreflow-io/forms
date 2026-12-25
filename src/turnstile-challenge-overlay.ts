@@ -8,16 +8,14 @@ export type TurnstileChallengeOverlay = {
 
 const overlayLabel: Record<FormMessageLanguage, string> = {
   de: 'Sicherheitsprüfung',
-  en: 'Security check'
+  en: 'Security check',
 };
 
 /**
  * A centered dialog the session renders a spam challenge into when the page
  * mounted no Turnstile container of its own. Returns undefined outside a browser.
  */
-export function createTurnstileChallengeOverlay(
-  language: FormMessageLanguage
-): TurnstileChallengeOverlay | undefined {
+export function createTurnstileChallengeOverlay(language: FormMessageLanguage): TurnstileChallengeOverlay | undefined {
   if (typeof document === 'undefined' || !document.body) return undefined;
   const overlay = document.createElement('div');
   overlay.setAttribute('role', 'dialog');
@@ -34,6 +32,6 @@ export function createTurnstileChallengeOverlay(
     container,
     remove() {
       overlay.remove();
-    }
+    },
   };
 }

@@ -1,0 +1,26 @@
+import type { FormMessageLanguage } from '../messages';
+declare const en: {
+    loading: string;
+    retry: string;
+    back: string;
+    step: (step: number, count: number) => string;
+    required: string;
+    choose: string;
+    street: string;
+    postal: string;
+    city: string;
+    state: string;
+    country: string;
+    privacyPolicy: string;
+    code: string;
+    codeSent: (phone: string) => string;
+    codeSending: string;
+    verify: string;
+    resend: string;
+    changeNumber: string;
+    thanks: string;
+    received: string;
+};
+export type Labels = typeof en;
+export declare const labels: Record<FormMessageLanguage, Labels>;
+export {};

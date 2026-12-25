@@ -1,6 +1,6 @@
+import { type MoreflowClientErrorCode, type MoreflowErrorInit, MoreflowSdkError } from './_internal/errors.js';
 import { type LocalizedFormErrorOptions } from './error-messages';
-import { type MoreflowClientErrorCode, type MoreflowErrorInit, MoreflowSdkError } from './internal/errors';
-export type { MoreflowClientErrorCode, MoreflowErrorRecovery } from './internal/errors';
+export type { MoreflowClientErrorCode, MoreflowErrorRecovery } from './_internal/errors.js';
 /**
  * Codes a `MoreflowFormError` carries: the SDK's own codes and the codes the
  * public form endpoints return. A newer server may send codes not listed here.

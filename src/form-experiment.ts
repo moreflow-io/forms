@@ -3,8 +3,8 @@ import {
   experimentFromResponse,
   type PageExperimentAssignment,
   pageVisitorKey,
-  trackPageExposure
-} from './internal/page-experiments';
+  trackPageExposure,
+} from '@moreflow/sdk-internal/page-experiments';
 
 /**
  * The form experiment a hosted form render assigns the visitor to (docs/website-analytics.md §7.3).
@@ -15,7 +15,7 @@ import {
 
 export type PublicFormExperiment = PageExperimentAssignment;
 
-export { mergeExperimentVariants, pageVisitorKey } from './internal/page-experiments';
+export { mergeExperimentVariants, pageVisitorKey } from '@moreflow/sdk-internal/page-experiments';
 
 const formExperiments = createExperimentRegistry();
 
@@ -34,4 +34,3 @@ export const experimentFromRender: (body: unknown) => PublicFormExperiment | nul
 export function trackExposure(experiment: PublicFormExperiment, formId = ''): void {
   trackPageExposure(`form:${formId}`, experiment);
 }
-

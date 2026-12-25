@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Contact</title>
+    <script src="https://api.moreflow.io/public/sdk/forms/widget.js" defer></script>
+    <script src="https://api.moreflow.io/public/sdk/meetings/widget.js" defer></script>
+    <script src="https://api.moreflow.io/public/sdk/video/browser.js" defer></script>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 24px 16px;
+      }
+      moreflow-form {
+        --mf-form-accent: #0f766e;
+        --mf-form-accent-text: #ffffff;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Talk to us</h1>
+    <!-- Replace the video key, form id and booking slugs with yours. -->
+    <moreflow-video video-id="pub_demo_key"></moreflow-video>
+
+    <h2>Send a request</h2>
+    <moreflow-form
+      form-id="00000000-0000-4000-8000-000000000001"
+      privacy-url="https://example.com/privacy"
+    ></moreflow-form>
+
+    <h2>Or book a call</h2>
+    <moreflow-booking account-slug="acme" meeting-slug="intro-call"></moreflow-booking>
+  </body>
+</html>

@@ -1,19 +1,19 @@
+import { isRecord } from '@moreflow/sdk-internal/values';
 import {
   CONSENT_COMPONENT_TYPES,
   DECLINABLE_CONSENT_COMPONENT_TYPES,
   isComponentVisibleToVisitors,
   PHONE_COMPONENT_TYPES,
   PRESENTATIONAL_COMPONENT_TYPES,
-  partitionFormPages,
   type PublicFormComponent,
   type PublicFormDefinition,
   type PublicFormRegularPage,
+  partitionFormPages,
   type VisitorVisibilityOptions,
-  withDefinitionCompanyName
+  withDefinitionCompanyName,
 } from './definition';
-import { isRecord } from './internal/values';
 import type { JsonObject, JsonValue } from './json';
-import { normalizePhoneNumber, type NormalizePhoneNumberOptions } from './phone';
+import { type NormalizePhoneNumberOptions, normalizePhoneNumber } from './phone';
 import { validationMessage } from './validation-messages';
 
 export type FormValidationCode =
@@ -37,6 +37,14 @@ export interface FormValidationIssue {
  */
 export type FormValidationOptions = NormalizePhoneNumberOptions & VisitorVisibilityOptions;
 
+function withDefinitionPhoneCountry(
+  definition: Pick<PublicFormDefinition, 'phoneCountry'>,
+  options: FormValidationOptions
+): FormValidationOptions {
+  if (options.defaultCountry !== undefined || definition.phoneCountry === undefined) return options;
+  return { ...options, defaultCountry: definition.phoneCountry };
+}
+
 // Same pattern the canonical Moreflow renderer uses.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
@@ -45,7 +53,7 @@ function issue(component: PublicFormComponent, code: FormValidationCode): FormVa
     componentId: component.id,
     componentType: component.type,
     code,
-    message: validationMessage({ code }, { language: 'en' })
+    message: validationMessage({ code }, { language: 'en' }),
   };
 }
 
@@ -134,10 +142,8 @@ export function validateFormValues(
   values: Record<string, unknown>,
   options: FormValidationOptions = {}
 ): FormValidationIssue[] {
-  options = withDefinitionCompanyName(definition, options);
-  return partitionFormPages(definition, options).steps.flatMap((page) =>
-    validateFormPage(page, values, options)
-  );
+  options = withDefinitionPhoneCountry(definition, withDefinitionCompanyName(definition, options));
+  return partitionFormPages(definition, options).steps.flatMap((page) => validateFormPage(page, values, options));
 }
 
 /**
@@ -153,7 +159,7 @@ export function prepareSubmissionData(
   values: Record<string, JsonValue | undefined>,
   options: FormValidationOptions = {}
 ): JsonObject {
-  options = withDefinitionCompanyName(definition, options);
+  options = withDefinitionPhoneCountry(definition, withDefinitionCompanyName(definition, options));
   const data: JsonObject = {};
   for (const [key, value] of Object.entries(values)) {
     if (value !== undefined) data[key] = value;
@@ -162,10 +168,7 @@ export function prepareSubmissionData(
   for (const page of definition.pages) {
     if (page.type !== 'regular') continue;
     for (const component of page.components) {
-      if (
-        DECLINABLE_CONSENT_COMPONENT_TYPES.has(component.type) &&
-        !isComponentVisibleToVisitors(component, options)
-      ) {
+      if (DECLINABLE_CONSENT_COMPONENT_TYPES.has(component.type) && !isComponentVisibleToVisitors(component, options)) {
         delete data[component.id];
         continue;
       }

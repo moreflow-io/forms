@@ -1,6 +1,6 @@
+import { type AcquisitionTrackingSetting } from './_internal/acquisition-tracking.js';
+import { type PageExperimentAssignment } from './_internal/page-experiments.js';
 import { type AcquisitionTracking, type StorageLike, type TrackingCaptureOptions } from '@moreflow/tracking';
-import { type AcquisitionTrackingSetting } from './internal/acquisition-tracking';
-import { type PageExperimentAssignment } from './internal/page-experiments';
 import type { JsonObject, JsonValue } from './json';
 import type { FormMessageLanguage } from './messages';
 /** @deprecated Use AcquisitionTracking from @moreflow/tracking for new shared integrations. */
@@ -56,6 +56,14 @@ export interface PublicFormSubmissionInput {
      */
     phoneVerification?: {
         challengeId: string;
+    } | undefined;
+    /**
+     * Only when the visitor ticked the box of `definition.smsConsent`: the version of the text you showed and the page's
+     * address. Leave it out otherwise. `createFormSession` sends it for you.
+     */
+    smsConsent?: {
+        version: string;
+        pageUrl?: string | undefined;
     } | undefined;
     formEntryId?: string | undefined;
     /**

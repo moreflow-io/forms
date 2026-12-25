@@ -1,12 +1,12 @@
-import { type LocalizedFormErrorOptions, localizedFormErrorMessage } from './error-messages';
 import {
   type MoreflowClientErrorCode,
   type MoreflowErrorInit,
   MoreflowSdkError,
-  serverErrorFields
-} from './internal/errors';
+  serverErrorFields,
+} from '@moreflow/sdk-internal/errors';
+import { type LocalizedFormErrorOptions, localizedFormErrorMessage } from './error-messages';
 
-export type { MoreflowClientErrorCode, MoreflowErrorRecovery } from './internal/errors';
+export type { MoreflowClientErrorCode, MoreflowErrorRecovery } from '@moreflow/sdk-internal/errors';
 
 /**
  * Codes a `MoreflowFormError` carries: the SDK's own codes and the codes the
@@ -118,10 +118,7 @@ export type FormErrorMessageOptions = LocalizedFormErrorOptions;
  * behavior: the server's raw message from `MoreflowFormError.responseBody`,
  * else the error message, else `fallback`.
  */
-export function formErrorMessage(
-  error: unknown,
-  fallbackOrOptions?: string | FormErrorMessageOptions
-): string {
+export function formErrorMessage(error: unknown, fallbackOrOptions?: string | FormErrorMessageOptions): string {
   if (typeof fallbackOrOptions === 'object' && fallbackOrOptions !== null) {
     return localizedFormErrorMessage(error, fallbackOrOptions);
   }

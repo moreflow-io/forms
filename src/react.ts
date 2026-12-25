@@ -1,12 +1,9 @@
+'use client';
+
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { getPublicForm, type PublicFormDefinition } from './definition';
 import { createFormSession, toFormSessionError } from './session';
-import type {
-  FormSession,
-  FormSessionError,
-  FormSessionOptions,
-  FormSessionSnapshot
-} from './session-types';
+import type { FormSession, FormSessionError, FormSessionOptions, FormSessionSnapshot } from './session-types';
 
 export interface UseMoreflowFormOptions extends FormSessionOptions {
   /** Loads the published form with `getPublicForm`. Ignored when `definition` is given. */
@@ -55,24 +52,17 @@ export function useMoreflowForm(options: UseMoreflowFormOptions): UseMoreflowFor
     return () => controller.abort();
   }, [formId, baseUrl, token, givenDefinition]);
 
-  const definition =
-    givenDefinition ?? (loaded?.formId === formId ? loaded?.definition : undefined);
+  const definition = givenDefinition ?? (loaded?.formId === formId ? loaded?.definition : undefined);
   const loadError = givenDefinition || loaded?.formId !== formId ? undefined : loaded?.error;
 
-  const session = useMemo(
-    () => (definition ? createFormSession(definition, optionsRef.current) : null),
-    [definition]
-  );
+  const session = useMemo(() => (definition ? createFormSession(definition, optionsRef.current) : null), [definition]);
   useEffect(() => (session ? () => session.dispose() : undefined), [session]);
 
   const subscribe = useCallback(
     (listener: () => void) => (session ? session.subscribe(listener) : noSubscription()),
     [session]
   );
-  const getSnapshot = useCallback(
-    () => (session ? session.getSnapshot() : noSnapshot()),
-    [session]
-  );
+  const getSnapshot = useCallback(() => (session ? session.getSnapshot() : noSnapshot()), [session]);
   const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   if (session && state) return { status: 'ready', session, state, error: null };
@@ -84,5 +74,13 @@ export type {
   FormSession,
   FormSessionError,
   FormSessionOptions,
-  FormSessionSnapshot
+  FormSessionSnapshot,
 } from './session-types';
+export { MoreflowForm, type MoreflowFormProps } from './react-widget';
+export type {
+  MoreflowFormErrorEventDetail,
+  MoreflowFormReadyEventDetail,
+  MoreflowFormStepEventDetail,
+  MoreflowFormSubmittedEventDetail,
+  MoreflowFormTheme,
+} from './widget/types';

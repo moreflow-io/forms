@@ -1,7 +1,7 @@
+import type { AcquisitionTrackingSetting } from './_internal/acquisition-tracking.js';
 import type { AcquisitionTracking, StorageLike, TrackingCaptureOptions } from '@moreflow/tracking';
 import type { CountryCode } from 'libphonenumber-js';
 import type { PublicFormDefinition, PublicFormRegularPage, PublicFormThankYouPage, PublicFormTurnstileProtection } from './definition';
-import type { AcquisitionTrackingSetting } from './internal/acquisition-tracking';
 import type { JsonObject, JsonValue } from './json';
 import type { FormFormality, FormMessageLanguage, FormMessageOverrides } from './messages';
 import type { PhoneVerificationBotChallengeOptions } from './phone-verification';
@@ -30,8 +30,8 @@ export interface FormSessionOptions extends PhoneVerificationBotChallengeOptions
      * override it only if your page really shows another name.
      */
     companyName?: string | undefined;
-    /** Country for phone numbers typed without a country code. Defaults to `'DE'`. */
-    defaultCountry?: CountryCode | undefined;
+    /** Country for phone numbers typed without a country code. Defaults to `definition.phoneCountry`. */
+    defaultCountry?: CountryCode | null | undefined;
     initialValues?: Readonly<Record<string, JsonValue | undefined>> | undefined;
     /**
      * The visitor's tracking consent at submit time (see `submitWithRetry`).
@@ -97,7 +97,7 @@ export interface FormSessionTurnstile {
     challenge: boolean;
 }
 export interface FormSessionResult {
-    /** The submission resource the server returned. */
+    /** The acknowledgement the server returned: `id`, `formId`, `status` (always "accepted"), `submittedAt`, `testMode`. */
     submission: unknown;
     idempotencyKey: string;
     replayed: boolean;
@@ -105,6 +105,15 @@ export interface FormSessionResult {
     thankYou: PublicFormThankYouPage | undefined;
     /** An absolute http(s) URL from `settings.thankYouPageUrl`; navigate there yourself. */
     redirectUrl: string | undefined;
+}
+/** `componentId` names the phone component to show the box at. */
+export interface FormSessionSmsConsent extends Pick<FormSessionPhoneVerification, 'componentId'> {
+    text: string;
+    terms: string;
+    termsUrl: string;
+    privacy: string;
+    privacyUrl: string;
+    ticked: boolean;
 }
 export interface FormSessionSnapshot {
     definition: PublicFormDefinition;
@@ -137,6 +146,11 @@ export interface FormSessionSnapshot {
         name: string;
         value: string;
     };
+    /**
+     * The optional SMS consent checkbox of a US seller, in the session's language; null for every other form. Show the
+     * text and both links unchanged, unticked, and report a change with `setSmsConsent`. Submitting works without it.
+     */
+    smsConsent: FormSessionSmsConsent | null;
     turnstile: FormSessionTurnstile;
     result: FormSessionResult | null;
     /** Resolved button texts from the form settings. */
@@ -177,6 +191,8 @@ export interface FormSession {
     submit(): Promise<boolean>;
     reset(): void;
     setHoneypot(value: string): void;
+    /** Reports the box of `snapshot.smsConsent`. It counts only with a phone number and is never stored in the browser. */
+    setSmsConsent(ticked: boolean): void;
     phoneVerification: FormSessionPhoneVerificationActions;
     turnstile: FormSessionTurnstileActions;
     /** Resolves a label, placeholder or checkbox text in the session's language and copy. */

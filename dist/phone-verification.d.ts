@@ -1,12 +1,12 @@
+import { type OperationChallengeOptions } from './_internal/operation-challenge.js';
 import type { CountryCode } from 'libphonenumber-js';
-import { type OperationChallengeOptions } from './internal/operation-challenge';
 /** Proof comes from the API-hosted frame; form submission widgets remain independent. */
 export type PhoneVerificationBotChallengeOptions = Omit<OperationChallengeOptions, 'baseUrl'>;
 export interface PhoneVerificationRequestOptions extends PhoneVerificationBotChallengeOptions {
     formId: string;
     /** Raw phone input; normalized to E.164 with `defaultCountry` before sending. */
     phoneNumber: string;
-    defaultCountry?: CountryCode | undefined;
+    defaultCountry?: CountryCode | null | undefined;
     /**
      * The Moreflow API origin. Defaults to `https://api.moreflow.io`; pass `''`
      * to call your page's own origin behind a same-origin proxy.

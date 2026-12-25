@@ -3,7 +3,7 @@ import {
   checkPhoneVerification,
   type CheckPhoneVerificationOptions,
   type PhoneVerificationRequestOptions,
-  sendPhoneVerification
+  sendPhoneVerification,
 } from './phone-verification';
 import { createFormSession } from './session';
 import type { FormSessionOptions } from './session-types';
@@ -29,7 +29,7 @@ export function createFormsClient(defaults: CreateFormsClientOptions = {}) {
     },
     checkPhoneVerification(options: CheckPhoneVerificationOptions) {
       return checkPhoneVerification({ ...defaults, ...options });
-    }
+    },
   };
 }
 

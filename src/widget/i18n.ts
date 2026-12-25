@@ -1,0 +1,48 @@
+import type { FormMessageLanguage } from '../messages';
+
+const en = {
+  loading: 'Loading form…',
+  retry: 'Try again',
+  back: 'Back',
+  step: (step: number, count: number) => `Step ${step} of ${count}`,
+  required: 'required',
+  choose: 'Please choose',
+  street: 'Street and number',
+  postal: 'Postal code',
+  city: 'City',
+  state: 'State or region',
+  country: 'Country',
+  privacyPolicy: 'Read the privacy policy',
+  code: 'Verification code',
+  codeSent: (phone: string) => `Enter the code sent to ${phone}.`,
+  codeSending: 'Sending the code…',
+  verify: 'Confirm',
+  resend: 'Send a new code',
+  changeNumber: 'Change number',
+  thanks: 'Thank you!',
+  received: 'Your details have been sent.',
+};
+export type Labels = typeof en;
+const de: Labels = {
+  loading: 'Formular wird geladen…',
+  retry: 'Erneut versuchen',
+  back: 'Zurück',
+  step: (step, count) => `Schritt ${step} von ${count}`,
+  required: 'Pflichtfeld',
+  choose: 'Bitte auswählen',
+  street: 'Straße und Hausnummer',
+  postal: 'Postleitzahl',
+  city: 'Ort',
+  state: 'Bundesland oder Region',
+  country: 'Land',
+  privacyPolicy: 'Datenschutzerklärung lesen',
+  code: 'Bestätigungscode',
+  codeSent: (phone) => `Code eingeben, der an ${phone} gesendet wurde.`,
+  codeSending: 'Code wird gesendet…',
+  verify: 'Bestätigen',
+  resend: 'Neuen Code senden',
+  changeNumber: 'Nummer ändern',
+  thanks: 'Vielen Dank!',
+  received: 'Die Angaben wurden gesendet.',
+};
+export const labels: Record<FormMessageLanguage, Labels> = { de, en };

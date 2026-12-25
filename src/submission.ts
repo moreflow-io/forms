@@ -1,33 +1,32 @@
 import {
-  type AcquisitionTracking,
-  captureAcquisitionTracking,
-  resolveStorage,
-  type StorageLike,
-  type TrackingCaptureOptions
-} from '@moreflow/tracking';
-import { MoreflowFormError } from './error';
-import { formExperimentFor, mergeExperimentVariants } from './form-experiment';
-import {
   type AcquisitionTrackingSetting,
   acquisitionTrackingConsented,
-  captureUrlAcquisitionTracking
-} from './internal/acquisition-tracking';
-import { canonicalJson } from './internal/canonical-json';
-import { trackWebsiteConversion } from './internal/conversion-tracking';
+  captureUrlAcquisitionTracking,
+} from '@moreflow/sdk-internal/acquisition-tracking';
+import { canonicalJson } from '@moreflow/sdk-internal/canonical-json';
+import { trackWebsiteConversion } from '@moreflow/sdk-internal/conversion-tracking';
 import {
   abortedErrorInit,
   fetchUnavailableInit,
   networkErrorInit,
   operationErrorInit,
   retryableStatus,
-  validationErrorInit
-} from './internal/errors';
-import { readResponseBody, resolveBaseUrl, resolveFetch } from './internal/http';
-import { type PageExperimentAssignment, pageExperimentAssignments } from './internal/page-experiments';
-import { abortableSleep, retryDelayMs as nextRetryDelayMs, parseRetryAfterSeconds } from './internal/retry';
-import { createRandomId } from './internal/values';
-import { pageVisitReference } from './internal/visit-reference';
-import { identifyWebsiteVisitor } from './internal/visitor-identify';
+  validationErrorInit,
+} from '@moreflow/sdk-internal/errors';
+import { readResponseBody, resolveBaseUrl, resolveFetch } from '@moreflow/sdk-internal/http';
+import { type PageExperimentAssignment, pageExperimentAssignments } from '@moreflow/sdk-internal/page-experiments';
+import { abortableSleep, retryDelayMs as nextRetryDelayMs, parseRetryAfterSeconds } from '@moreflow/sdk-internal/retry';
+import { createRandomId } from '@moreflow/sdk-internal/values';
+import { pageVisitReference } from '@moreflow/sdk-internal/visit-reference';
+import {
+  type AcquisitionTracking,
+  captureAcquisitionTracking,
+  resolveStorage,
+  type StorageLike,
+  type TrackingCaptureOptions,
+} from '@moreflow/tracking';
+import { MoreflowFormError } from './error';
+import { formExperimentFor, mergeExperimentVariants } from './form-experiment';
 import type { JsonObject, JsonValue } from './json';
 import type { FormMessageLanguage } from './messages';
 
@@ -53,9 +52,7 @@ export async function fingerprintPayload(value: unknown): Promise<string> {
   if (cryptoApi?.subtle) {
     try {
       const digest = await cryptoApi.subtle.digest('SHA-256', new TextEncoder().encode(serialized));
-      return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join(
-        ''
-      );
+      return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
     } catch {
       // Some browser contexts expose crypto.subtle but reject digest operations.
     }
@@ -75,10 +72,7 @@ export interface IdempotencyAttempt {
 }
 
 export interface IdempotencyStore {
-  prepare(
-    payload: unknown,
-    createRequestBody?: (key: string) => string
-  ): Promise<IdempotencyAttempt>;
+  prepare(payload: unknown, createRequestBody?: (key: string) => string): Promise<IdempotencyAttempt>;
   read(): IdempotencyAttempt | null;
   /**
    * Drops the persisted request body (the respondent's answers) but keeps the
@@ -116,10 +110,7 @@ export function createIdempotencyStore(options: {
   return {
     async prepare(payload, createRequestBody) {
       const payloadHash = await fingerprintPayload(payload);
-      if (
-        current?.payloadHash === payloadHash &&
-        (!createRequestBody || current.requestBody !== undefined)
-      ) {
+      if (current?.payloadHash === payloadHash && (!createRequestBody || current.requestBody !== undefined)) {
         return current;
       }
 
@@ -144,7 +135,7 @@ export function createIdempotencyStore(options: {
     clear() {
       current = null;
       storage.removeItem(options.storageKey);
-    }
+    },
   };
 }
 
@@ -172,6 +163,11 @@ export interface PublicFormSubmissionInput {
    * each proof for one submission of its form. `createFormSession` sends it for you.
    */
   phoneVerification?: { challengeId: string } | undefined;
+  /**
+   * Only when the visitor ticked the box of `definition.smsConsent`: the version of the text you showed and the page's
+   * address. Leave it out otherwise. `createFormSession` sends it for you.
+   */
+  smsConsent?: { version: string; pageUrl?: string | undefined } | undefined;
   formEntryId?: string | undefined;
   /**
    * The experiment variants the visitor saw. Unset, the page's assignments from the tracker's memory
@@ -237,14 +233,12 @@ function submissionHeaders(options: SubmitWithRetryOptions): Headers {
       code: 'INVALID_SUBMISSION_HEADERS',
       retryable: false,
       details: { field: options.token ? 'token' : 'headers' },
-      cause
+      cause,
     });
   }
 }
 
-export async function submitWithRetry<T = unknown>(
-  options: SubmitWithRetryOptions
-): Promise<SubmitWithRetryResult<T>> {
+export async function submitWithRetry<T = unknown>(options: SubmitWithRetryOptions): Promise<SubmitWithRetryResult<T>> {
   if (!options.formId.trim()) {
     throw new MoreflowFormError(validationErrorInit('formId', 'formId is required.'));
   }
@@ -260,7 +254,9 @@ export async function submitWithRetry<T = unknown>(
   /** Waits before the next attempt; an abort during the wait ends the submission at once. */
   const waitBeforeRetry = async (attempt: number, retryAfterSeconds?: number) => {
     try {
-      await sleep(nextRetryDelayMs({ attempt, baseDelayMs: retryDelayMs, maxDelayMs: maxRetryDelayMs, retryAfterSeconds }));
+      await sleep(
+        nextRetryDelayMs({ attempt, baseDelayMs: retryDelayMs, maxDelayMs: maxRetryDelayMs, retryAfterSeconds })
+      );
     } catch (cause) {
       if (signal?.aborted) throw aborted(signal);
       throw cause;
@@ -274,14 +270,15 @@ export async function submitWithRetry<T = unknown>(
   const headers = submissionHeaders(options);
 
   const { tracking: inputTracking, experimentVariants: inputVariants, ...inputFields } = options.input;
-  const experimentVariants = inputVariants ?? mergeExperimentVariants(formExperimentFor(options.formId), pageExperimentAssignments());
+  const experimentVariants =
+    inputVariants ?? mergeExperimentVariants(formExperimentFor(options.formId), pageExperimentAssignments());
   // The visit the page view's pageview is linked to (docs/website-analytics.md §8.1); absent without a tracker reference.
   const visit = pageVisitReference();
   const inputWithoutTracking = {
     ...inputFields,
     locale: inputFields.locale ?? 'de',
     ...(experimentVariants.length > 0 ? { experimentVariants } : {}),
-    ...(visit ? { visit } : {})
+    ...(visit ? { visit } : {}),
   };
   const explicitTracking = inputTracking;
   const capture = options.trackingCapture;
@@ -298,19 +295,17 @@ export async function submitWithRetry<T = unknown>(
   // must not replay under the previous idempotency key.
   const fingerprint = {
     formId: options.formId,
-    ...inputWithoutTracking
+    ...inputWithoutTracking,
   };
   const store = createIdempotencyStore({
     storage: options.storage,
-    storageKey: `moreflow:idempotency:${options.formId}`
+    storageKey: `moreflow:idempotency:${options.formId}`,
   });
   // The serialized body is persisted with the attempt so a later call with the
   // same business payload replays the exact same bytes (including the tracking
   // snapshot captured when the attempt was first created).
   // The key travels only as the Idempotency-Key header (moreflow-o5t0ga.8).
-  const attempt = await store.prepare(fingerprint, () =>
-    JSON.stringify({ ...inputWithoutTracking, tracking })
-  );
+  const attempt = await store.prepare(fingerprint, () => JSON.stringify({ ...inputWithoutTracking, tracking }));
   const body = attempt.requestBody ?? JSON.stringify({ ...inputWithoutTracking, tracking });
   const url = `${resolveBaseUrl({ baseUrl: options.baseUrl })}/forms/${encodeURIComponent(options.formId)}/submissions`;
   headers.set('Idempotency-Key', attempt.key);
@@ -321,7 +316,7 @@ export async function submitWithRetry<T = unknown>(
         method: 'POST',
         headers,
         body,
-        ...(signal ? { signal } : {})
+        ...(signal ? { signal } : {}),
       });
       const shouldRetry = retryableStatus(response.status) && retry < maxAttempts - 1;
       if (shouldRetry) {
@@ -332,15 +327,13 @@ export async function submitWithRetry<T = unknown>(
       const responseBody = await readResponseBody(response);
       if (response.ok) {
         store.clear();
-        // Links the visitor to the matched CRM contact; the tracker refuses without analytics consent.
-        identifyWebsiteVisitor((responseBody as { clientId?: unknown } | null)?.clientId);
         // The anonymous conversion: the form id only, sent with or without consent.
         trackWebsiteConversion('form_submitted', { form_id: options.formId });
         return {
           data: responseBody as T,
           response,
           idempotencyKey: attempt.key,
-          replayed: response.headers.get('Idempotency-Replayed') === 'true'
+          replayed: response.headers.get('Idempotency-Replayed') === 'true',
         };
       }
 
@@ -348,7 +341,7 @@ export async function submitWithRetry<T = unknown>(
         operationErrorInit({
           responseBody,
           status: response.status,
-          fallbackMessage: 'Moreflow form submission failed'
+          fallbackMessage: 'Moreflow form submission failed',
         })
       );
       // A terminal answer needs no byte-exact replay: stop keeping the answers
@@ -370,6 +363,6 @@ export async function submitWithRetry<T = unknown>(
   throw new MoreflowFormError({
     message: 'Moreflow form submission exhausted its retry budget.',
     code: 'NETWORK_ERROR',
-    retryable: true
+    retryable: true,
   });
 }
